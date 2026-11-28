@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { btnGhost, inputClass } from "@/components/school/gate";
 import { formatPlaylistText, normalizeMusicOptions, parseMusicSetting, parsePlaylistText, resolveMusicSource, type MusicOptions, type MusicTrack } from "@/lib/school/music";
-import { searchMusicCatalog, searchSpotifyCatalog } from "@/lib/school/api";
+import { getKenyanTrendingMusic, searchMusicCatalog, searchSpotifyCatalog } from "@/lib/school/api";
 import type { MusicCatalogProvider, MusicCatalogResult } from "@/lib/school/music-catalogs/types";
 import type { SpotifyCatalogTrack } from "@/lib/school/spotify";
 
@@ -43,6 +43,10 @@ export function MusicStudioCard({
   const [catalogResults, setCatalogResults] = useState<MusicCatalogResult[]>([]);
   const [catalogSearching, setCatalogSearching] = useState(false);
   const [catalogError, setCatalogError] = useState("");
+  const [kenyaChart, setKenyaChart] = useState<MusicCatalogResult[]>([]);
+  const [kenyaChartUpdatedAt, setKenyaChartUpdatedAt] = useState("");
+  const [kenyaChartLoading, setKenyaChartLoading] = useState(false);
+  const [kenyaChartError, setKenyaChartError] = useState("");
   const parsedTracks = parsePlaylistText(playlistText, musicGenre);
   const nonEmptyLineCount = playlistText.split(/\r?\n/).filter((line) => line.trim()).length;
   const saved = parseMusicSetting(musicUrl);
@@ -90,6 +94,20 @@ export function MusicStudioCard({
       setCatalogError(error instanceof Error ? error.message : `${catalogProvider} search could not be completed.`);
     } finally {
       setCatalogSearching(false);
+    }
+  }
+
+  async function refreshKenyaChart() {
+    setKenyaChartLoading(true);
+    setKenyaChartError("");
+    try {
+      const result = await getKenyanTrendingMusic();
+      setKenyaChart(result.tracks);
+      setKenyaChartUpdatedAt(result.updatedAt || new Date().toISOString());
+    } catch (error) {
+      setKenyaChartError(error instanceof Error ? error.message : "The Kenya Top 100 could not be refreshed.");
+    } finally {
+      setKenyaChartLoading(false);
     }
   }
 
@@ -280,6 +298,12 @@ export function MusicStudioCard({
             </li>;
           })}</ul> : null}
           <p className="text-xs text-muted">Internet Archive needs no key and returns public audio items with a source page for license review. Keys for the other catalogs stay server-side and are never sent to the browser.</p>
+        </section>
+        <section className="space-y-3 rounded-xl border border-brass/40 bg-brass/10 p-3" aria-labelledby="kenya-top-100-title">
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><h5 id="kenya-top-100-title" className="font-semibold text-navy">Kenya Top 100 trending music</h5><p className="text-xs text-muted">Live Kenya storefront chart from Apple Music. Refresh whenever you need the latest ranking; tracks can be added to the portal playlist.</p></div><button className={btnGhost} type="button" disabled={kenyaChartLoading} onClick={() => { void refreshKenyaChart(); }}>{kenyaChartLoading ? "Refreshing…" : kenyaChart.length ? "Refresh chart" : "Load Top 100"}</button></div>
+          {kenyaChartUpdatedAt ? <p className="text-xs text-muted">{kenyaChart.length} ranked tracks loaded · feed updated {kenyaChartUpdatedAt}</p> : null}
+          {kenyaChartError ? <p role="status" className="rounded-lg border border-bad/30 bg-bad/5 p-2 text-sm text-bad">{kenyaChartError}</p> : null}
+          {kenyaChart.length ? <ul className="grid max-h-[38rem] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">{kenyaChart.map((track) => { const alreadyAdded = parsedTracks.some((item) => item.url === track.playbackUrl); return <li key={`${track.id}-${track.rank}`} className="flex min-w-0 items-center gap-3 rounded-lg border border-line bg-card p-2"><span className="w-7 shrink-0 text-center text-sm font-bold text-navy">{track.rank}</span>{track.artworkUrl ? <img className="size-12 shrink-0 rounded object-cover" src={track.artworkUrl} alt="" loading="lazy" /> : <span className="grid size-12 shrink-0 place-items-center rounded bg-navy/10 text-xl" aria-hidden="true">♫</span>}<div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{track.title}</p><p className="truncate text-xs text-muted">{track.artist} · {track.genre}</p><a className="text-xs font-semibold text-navy underline" href={track.sourcePageUrl} target="_blank" rel="noreferrer">Open Apple Music ↗</a></div><button className={btnGhost} type="button" disabled={alreadyAdded || nonEmptyLineCount >= 30} onClick={() => addCatalogTrack(track)}>{alreadyAdded ? "Added" : "Add"}</button></li>; })}</ul> : <p className="text-sm text-muted">No chart loaded yet. Use the button above to fetch the current Kenya Top 100.</p>}
         </section>
         <div className="space-y-3 rounded-xl border border-line bg-navy/5 p-3">
           <div><h5 className="font-semibold text-navy">Search Spotify tracks (optional)</h5><p className="text-xs text-muted">Spotify catalog search is optional and depends on Spotify app/account eligibility. You do not need Spotify Premium to use the Jamendo, YouTube, or SoundCloud options above; Spotify selections still use Spotify’s own embedded player.</p></div>

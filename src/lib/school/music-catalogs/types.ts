@@ -1,4 +1,4 @@
-export type MusicCatalogProvider = "YouTube" | "SoundCloud" | "Jamendo" | "Internet Archive";
+export type MusicCatalogProvider = "YouTube" | "SoundCloud" | "Jamendo" | "Internet Archive" | "Apple Music";
 
 export type MusicCatalogResult = {
   provider: MusicCatalogProvider;
@@ -12,4 +12,5 @@ export type MusicCatalogResult = {
   credit: string;
   licenseName: string;
   licenseUrl: string;
+  rank?: number;
 };

@@ -10,6 +10,7 @@ import { jamendoSearchUrl, normalizeJamendoSearchResults } from "@/lib/school/mu
 import { soundCloudSearchUrl, normalizeSoundCloudSearchResults } from "@/lib/school/music-catalogs/soundcloud";
 import { internetArchiveGenreSearchUrl, internetArchiveSearchUrl, normalizeInternetArchiveResults, safeInternetArchiveFileUrl } from "@/lib/school/music-catalogs/internet-archive";
 import { normalizeYouTubeSearchResults, youtubeSearchUrl } from "@/lib/school/music-catalogs/youtube";
+import { KENYA_TOP_SONGS_URL, normalizeAppleKenyaChart } from "@/lib/school/music-catalogs/apple";
 import type { MusicCatalogProvider, MusicCatalogResult } from "@/lib/school/music-catalogs/types";
 import { canActorAccess, normalizeRoleAccess, type RoleAccessPolicy } from "@/lib/school/role-access";
 import { DEFAULT_ADMISSION_NUMBER_SETTINGS, normalizeAdmissionNumberSettings, validateAdmissionNumberSettings, type AdmissionNumberSettings } from "@/lib/school/admission-number";
@@ -2941,6 +2942,20 @@ export const searchAutomaticMusic = createServerFn({ method: "GET" })
       }
     }));
     return playable.filter((result): result is MusicCatalogResult => Boolean(result));
+  });
+
+export const getKenyanTrendingMusic = createServerFn({ method: "GET" })
+  .handler(async () => {
+    const me = await requireActor();
+    if (!isTrueSuper(me)) throw new Error("Only the super admin can refresh the Kenya Top 100 from Music Studio.");
+    const response = await fetch(KENYA_TOP_SONGS_URL, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) throw new Error(`Apple Music Kenya chart is temporarily unavailable (${response.status}).`);
+    const chart = normalizeAppleKenyaChart(await response.json());
+    if (!chart.tracks.length) throw new Error("Apple Music returned an empty or invalid Kenya Top 100 chart.");
+    return { ...chart, sourceUrl: KENYA_TOP_SONGS_URL };
   });
 
 export const getWelcomePage = createServerFn({ method: "GET" }).handler(async () => {
