@@ -48,7 +48,7 @@ export function isCatholicMusicEntry(entry: { artistName?: unknown; collectionNa
   const identity = [entry.artistName, entry.collectionName]
     .map((value) => text(value, 240).toLocaleLowerCase())
     .join(" ");
-  return /catholic|kwaya|choir|church|cathedral|parish|diocese|seminary|mtakatifu|\bsaint\b|\bst\.?\b|makuburi|holy trinity/.test(identity);
+  return /catholic|kwaya|choir|church|cathedral|parish|diocese|seminary|mtakatifu|\bsaint\b|\bst\.?\b|makuburi|holy trinity|sauti tamu|maria goreth/.test(identity);
 }
 
 export function normalizeCatholicSearchResults(payloads: unknown[], max = 10): MusicCatalogResult[] {

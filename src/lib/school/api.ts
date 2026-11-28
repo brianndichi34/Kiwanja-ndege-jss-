@@ -3045,13 +3045,20 @@ export const getCatholicTrendingMusic = createServerFn({ method: "GET" })
       ["Jitwike Godoro Makuburi", "tz"],
       ["Tegemeo Letu Makuburi", "tz"],
       ["Wewe ni Mungu Makuburi", "tz"],
+      ["Saint Joseph Cathedral Choir Dar es Salaam", "tz"],
+      ["Kwaya Kuu Mt Yoseph Jimbo Kuu DSM", "tz"],
+      ["St Joseph Cathedral Choir DSM", "tz"],
+      ["Kwaya ya Mt Maria Goreth Moshi", "tz"],
+      ["Sauti Tamu Melodies Catholic Tanzania", "tz"],
+      ["St John Kusyomuomo Catholic Choir Tanzania", "tz"],
+      ["Holy Trinity Catholic Tanzania choir", "tz"],
       ["Pasipo Wewe Ningekuwa Aje", "ke"],
       ["Nena Bwana Jaza Bass", "ke"],
       ["catholic songs kiswahili", "ke"],
       ["nyimbo za kwaresma", "ke"],
     ] as const;
     const queries = [...linkedQueries, ...regionalQueries, ...tiktokQueries.map((query) => [query, "ke"] as const), ["catholic songs", "ke"] as const, ["catholic worship", "ke"] as const];
-    const payloads = await Promise.all(queries.slice(0, 16).map(async ([query, country]) => {
+    const payloads = await Promise.all(queries.slice(0, 28).map(async ([query, country]) => {
       try {
         const response = await fetch(catholicSearchUrl(query, country), { signal: AbortSignal.timeout(8_000) });
         return response.ok ? await response.json() : null;

@@ -18,6 +18,8 @@ test("extracts the supplied TikTok song title and engagement metrics", () => {
 
 test("keeps the Catholic chart limited to Catholic church-music identities", () => {
   assert.equal(isCatholicMusicEntry({ artistName: "Mtakatifu Kizito Makuburi Choir", trackName: "Jitwike Godoro" }), true);
+  assert.equal(isCatholicMusicEntry({ artistName: "Kwaya Kuu Mt. Yoseph Jimbo Kuu DSM", trackName: "Bwana Utuhurumie" }), true);
+  assert.equal(isCatholicMusicEntry({ artistName: "Sauti Tamu Melodies", collectionName: "Catholic Tanzania" }), true);
   assert.equal(isCatholicMusicEntry({ artistName: "Popular Gospel Artist", trackName: "Wewe ni Mungu" }), false);
   const tracks = normalizeCatholicSearchResults([{ results: [
     { trackId: 1, trackName: "Wewe ni Mungu", artistName: "Popular Gospel Artist", trackViewUrl: "https://music.apple.com/ke/song/1" },
