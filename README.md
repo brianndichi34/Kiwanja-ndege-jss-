@@ -15,7 +15,7 @@ Exam analysis, report cards, timetables and parent/learner access for Kiwanja Nd
 6. Sign in, then follow the "Finish setting up your school" card on the dashboard.
 
 ## Automatic GitHub deployments to Vercel
-The repository includes `.github/workflows/vercel-deploy.yml`. Add `VERCEL_TOKEN`, `VERCEL_ORG_ID`, and `VERCEL_PROJECT_ID` as GitHub Actions secrets under Settings → Secrets and variables → Actions. Every push to `main` then builds and deploys the production project through Vercel; pull requests receive a Vercel preview deployment. Keep application secrets in Vercel Environment Variables, not in GitHub.
+This repository is connected to Vercel through Vercel's native Git integration. Pushes to `main` deploy the production project, and pull requests can receive Vercel preview deployments. Keep application secrets in Vercel Environment Variables, not in GitHub.
 
 ## If an old database already has tables
 On the first deploy, any old portal tables found in the database are moved (not deleted) into a schema named `legacy_backup_<time>`, so the new tables build cleanly.
