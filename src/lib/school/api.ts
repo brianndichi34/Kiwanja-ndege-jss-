@@ -11,6 +11,7 @@ import { soundCloudSearchUrl, normalizeSoundCloudSearchResults } from "@/lib/sch
 import { internetArchiveGenreSearchUrl, internetArchiveSearchUrl, normalizeInternetArchiveResults, safeInternetArchiveFileUrl } from "@/lib/school/music-catalogs/internet-archive";
 import { normalizeYouTubeSearchResults, youtubeSearchUrl } from "@/lib/school/music-catalogs/youtube";
 import { KENYA_TOP_SONGS_URL, normalizeAppleKenyaChart } from "@/lib/school/music-catalogs/apple";
+import { catholicSearchUrl, extractTikTokCatholicSongQueries, normalizeCatholicSearchResults, TIKTOK_CATHOLIC_DISCOVERY_URL } from "@/lib/school/music-catalogs/catholic";
 import type { MusicCatalogProvider, MusicCatalogResult } from "@/lib/school/music-catalogs/types";
 import { canActorAccess, normalizeRoleAccess, type RoleAccessPolicy } from "@/lib/school/role-access";
 import { DEFAULT_ADMISSION_NUMBER_SETTINGS, normalizeAdmissionNumberSettings, validateAdmissionNumberSettings, type AdmissionNumberSettings } from "@/lib/school/admission-number";
@@ -2956,6 +2957,32 @@ export const getKenyanTrendingMusic = createServerFn({ method: "GET" })
     const chart = normalizeAppleKenyaChart(await response.json());
     if (!chart.tracks.length) throw new Error("Apple Music returned an empty or invalid Kenya Top 100 chart.");
     return { ...chart, sourceUrl: KENYA_TOP_SONGS_URL };
+  });
+
+export const getCatholicTrendingMusic = createServerFn({ method: "GET" })
+  .handler(async () => {
+    const me = await requireActor();
+    if (!isTrueSuper(me)) throw new Error("Only the super admin can refresh Catholic trending music from Music Studio.");
+    let tiktokHtml = "";
+    try {
+      const response = await fetch(TIKTOK_CATHOLIC_DISCOVERY_URL, { headers: { accept: "text/html" }, signal: AbortSignal.timeout(8_000) });
+      if (response.ok) tiktokHtml = await response.text();
+    } catch {
+      // Apple search remains a useful fallback when TikTok blocks server-side discovery.
+    }
+    const tiktokQueries = extractTikTokCatholicSongQueries(tiktokHtml);
+    const queries = [...new Set([...tiktokQueries, "catholic songs", "catholic worship", "catholic hymn"])].slice(0, 8);
+    const payloads = await Promise.all(queries.map(async (query) => {
+      try {
+        const response = await fetch(catholicSearchUrl(query), { signal: AbortSignal.timeout(8_000) });
+        return response.ok ? await response.json() : null;
+      } catch {
+        return null;
+      }
+    }));
+    const tracks = normalizeCatholicSearchResults(payloads);
+    if (!tracks.length) throw new Error("No Catholic songs were found from the live discovery sources. Try refreshing again later.");
+    return { tracks, updatedAt: new Date().toISOString(), sourceUrl: TIKTOK_CATHOLIC_DISCOVERY_URL };
   });
 
 export const getWelcomePage = createServerFn({ method: "GET" }).handler(async () => {

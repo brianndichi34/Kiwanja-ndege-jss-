@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { btnGhost, inputClass } from "@/components/school/gate";
 import { formatPlaylistText, normalizeMusicOptions, parseMusicSetting, parsePlaylistText, resolveMusicSource, type MusicOptions, type MusicTrack } from "@/lib/school/music";
-import { getKenyanTrendingMusic, searchMusicCatalog, searchSpotifyCatalog } from "@/lib/school/api";
+import { getCatholicTrendingMusic, getKenyanTrendingMusic, searchMusicCatalog, searchSpotifyCatalog } from "@/lib/school/api";
 import type { MusicCatalogProvider, MusicCatalogResult } from "@/lib/school/music-catalogs/types";
 import type { SpotifyCatalogTrack } from "@/lib/school/spotify";
 
@@ -47,6 +47,10 @@ export function MusicStudioCard({
   const [kenyaChartUpdatedAt, setKenyaChartUpdatedAt] = useState("");
   const [kenyaChartLoading, setKenyaChartLoading] = useState(false);
   const [kenyaChartError, setKenyaChartError] = useState("");
+  const [catholicChart, setCatholicChart] = useState<MusicCatalogResult[]>([]);
+  const [catholicChartUpdatedAt, setCatholicChartUpdatedAt] = useState("");
+  const [catholicChartLoading, setCatholicChartLoading] = useState(false);
+  const [catholicChartError, setCatholicChartError] = useState("");
   const parsedTracks = parsePlaylistText(playlistText, musicGenre);
   const nonEmptyLineCount = playlistText.split(/\r?\n/).filter((line) => line.trim()).length;
   const saved = parseMusicSetting(musicUrl);
@@ -111,6 +115,20 @@ export function MusicStudioCard({
     }
   }
 
+  async function refreshCatholicChart() {
+    setCatholicChartLoading(true);
+    setCatholicChartError("");
+    try {
+      const result = await getCatholicTrendingMusic();
+      setCatholicChart(result.tracks);
+      setCatholicChartUpdatedAt(result.updatedAt || new Date().toISOString());
+    } catch (error) {
+      setCatholicChartError(error instanceof Error ? error.message : "Catholic trending songs could not be refreshed.");
+    } finally {
+      setCatholicChartLoading(false);
+    }
+  }
+
   function addKenyaChartToPlaylist() {
     const availableSlots = Math.max(0, 30 - nonEmptyLineCount);
     if (!kenyaChart.length) {
@@ -134,6 +152,30 @@ export function MusicStudioCard({
     setPreviewLoaded(false);
     const remaining = kenyaChart.length - tracksToAdd.length;
     flash(`${tracksToAdd.length} Kenya chart track${tracksToAdd.length === 1 ? "" : "s"} added${remaining > 0 ? `; ${remaining} skipped because of duplicates or the 30-track limit` : ""}. Save the welcome-page settings to publish the playlist.`);
+  }
+
+  function addCatholicChartToPlaylist() {
+    const availableSlots = Math.max(0, 30 - nonEmptyLineCount);
+    if (!catholicChart.length) {
+      flash("Load the Catholic Top 10 first.", true);
+      return;
+    }
+    if (!availableSlots) {
+      flash("The playlist already has 30 tracks. Remove a track before adding Catholic music.", true);
+      return;
+    }
+    const existingUrls = new Set(parsedTracks.map((track) => track.url));
+    const tracksToAdd = catholicChart.filter((track) => !existingUrls.has(track.playbackUrl)).slice(0, availableSlots);
+    if (!tracksToAdd.length) {
+      flash("All loaded Catholic chart tracks are already in the playlist.", true);
+      return;
+    }
+    const lines = tracksToAdd.map((track) => `${`${track.title}${track.artist ? ` — ${track.artist}` : ""}`.replaceAll("|", "—")} | ${(track.genre || "Catholic / worship").replaceAll("|", "—")} | ${track.playbackUrl}`);
+    const existing = playlistText.split(/\r?\n/).filter((item) => item.trim());
+    setPlaylistText([...existing, ...lines].join("\n"));
+    onFormChange({ musicUrl: "" });
+    setPreviewLoaded(false);
+    flash(`${tracksToAdd.length} Catholic track${tracksToAdd.length === 1 ? "" : "s"} added. Save the welcome-page settings to publish the playlist.`);
   }
 
   function addCatalogTrack(track: MusicCatalogResult) {
@@ -329,6 +371,12 @@ export function MusicStudioCard({
           {kenyaChartUpdatedAt ? <p className="text-xs text-muted">{kenyaChart.length} ranked tracks loaded · feed updated {kenyaChartUpdatedAt}</p> : null}
           {kenyaChartError ? <p role="status" className="rounded-lg border border-bad/30 bg-bad/5 p-2 text-sm text-bad">{kenyaChartError}</p> : null}
           {kenyaChart.length ? <ul className="grid max-h-[38rem] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">{kenyaChart.map((track) => { const alreadyAdded = parsedTracks.some((item) => item.url === track.playbackUrl); return <li key={`${track.id}-${track.rank}`} className="flex min-w-0 items-center gap-3 rounded-lg border border-line bg-card p-2"><span className="w-7 shrink-0 text-center text-sm font-bold text-navy">{track.rank}</span>{track.artworkUrl ? <img className="size-12 shrink-0 rounded object-cover" src={track.artworkUrl} alt="" loading="lazy" /> : <span className="grid size-12 shrink-0 place-items-center rounded bg-navy/10 text-xl" aria-hidden="true">♫</span>}<div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{track.title}</p><p className="truncate text-xs text-muted">{track.artist} · {track.genre}</p><a className="text-xs font-semibold text-navy underline" href={track.sourcePageUrl} target="_blank" rel="noreferrer">Open Apple Music ↗</a></div><button className={btnGhost} type="button" disabled={alreadyAdded || nonEmptyLineCount >= 30} onClick={() => addCatalogTrack(track)}>{alreadyAdded ? "Added" : "Add"}</button></li>; })}</ul> : <p className="text-sm text-muted">No chart loaded yet. Use the button above to fetch the current Kenya Top 100.</p>}
+        </section>
+        <section className="space-y-3 rounded-xl border border-line bg-card p-3" aria-labelledby="catholic-top-10-title">
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><h5 id="catholic-top-10-title" className="font-semibold text-navy">Catholic Top 10 trending songs</h5><p className="text-xs text-muted">Refreshable Catholic song discovery using public TikTok trend signals and Apple Music Kenya results. Review each source before publishing.</p></div><div className="flex flex-wrap gap-2"><button className={btnGhost} type="button" disabled={catholicChartLoading} onClick={() => { void refreshCatholicChart(); }}>{catholicChartLoading ? "Refreshing…" : catholicChart.length ? "Refresh Catholic Top 10" : "Load Catholic Top 10"}</button><button className={btnGhost} type="button" disabled={!catholicChart.length || nonEmptyLineCount >= 30} onClick={addCatholicChartToPlaylist}>Add all available ({Math.max(0, 30 - nonEmptyLineCount)})</button></div></div>
+          {catholicChartUpdatedAt ? <p className="text-xs text-muted">{catholicChart.length} ranked tracks loaded · refreshed {catholicChartUpdatedAt}</p> : null}
+          {catholicChartError ? <p role="status" className="rounded-lg border border-bad/30 bg-bad/5 p-2 text-sm text-bad">{catholicChartError}</p> : null}
+          {catholicChart.length ? <ul className="grid gap-2 sm:grid-cols-2">{catholicChart.map((track) => { const alreadyAdded = parsedTracks.some((item) => item.url === track.playbackUrl); return <li key={`${track.id}-${track.rank}`} className="flex min-w-0 items-center gap-3 rounded-lg border border-line bg-paper p-2"><span className="w-7 shrink-0 text-center text-sm font-bold text-navy">{track.rank}</span>{track.artworkUrl ? <img className="size-12 shrink-0 rounded object-cover" src={track.artworkUrl} alt="" loading="lazy" /> : <span className="grid size-12 shrink-0 place-items-center rounded bg-navy/10 text-xl" aria-hidden="true">✝</span>}<div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{track.title}</p><p className="truncate text-xs text-muted">{track.artist}</p><a className="text-xs font-semibold text-navy underline" href={track.sourcePageUrl} target="_blank" rel="noreferrer">Open source ↗</a></div><button className={btnGhost} type="button" disabled={alreadyAdded || nonEmptyLineCount >= 30} onClick={() => addCatalogTrack(track)}>{alreadyAdded ? "Added" : "Add"}</button></li>; })}</ul> : <p className="text-sm text-muted">No Catholic chart loaded yet. Use the button above to fetch the latest public discovery results.</p>}
         </section>
         <div className="space-y-3 rounded-xl border border-line bg-navy/5 p-3">
           <div><h5 className="font-semibold text-navy">Search Spotify tracks (optional)</h5><p className="text-xs text-muted">Spotify catalog search is optional and depends on Spotify app/account eligibility. You do not need Spotify Premium to use the Jamendo, YouTube, or SoundCloud options above; Spotify selections still use Spotify’s own embedded player.</p></div>
