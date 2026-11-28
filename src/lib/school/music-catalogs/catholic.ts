@@ -20,7 +20,7 @@ function safeUrl(value: unknown, hosts: string[]): string {
 }
 
 export function catholicSearchUrl(term: string): string {
-  const params = new URLSearchParams({ term, country: "ke", media: "music", entity: "song", limit: "25", lang: "en_ke" });
+  const params = new URLSearchParams({ term, country: "ke", media: "music", entity: "song", limit: "25" });
   return `${ITUNES_SEARCH_URL}?${params.toString()}`;
 }
 
@@ -40,7 +40,7 @@ export function normalizeCatholicSearchResults(payloads: unknown[], max = 10): M
     for (const raw of results) {
       if (!raw || typeof raw !== "object") continue;
       const entry = raw as AppleSearchEntry;
-      const id = text(entry.trackId, 80);
+      const id = typeof entry.trackId === "number" && Number.isSafeInteger(entry.trackId) ? String(entry.trackId) : text(entry.trackId, 80);
       const title = text(entry.trackName, 180);
       const artist = text(entry.artistName, 180);
       const sourcePageUrl = safeUrl(entry.trackViewUrl, ["music.apple.com"]);
