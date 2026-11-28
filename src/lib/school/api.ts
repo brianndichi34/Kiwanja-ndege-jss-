@@ -2980,7 +2980,7 @@ export const getCatholicTrendingMusic = createServerFn({ method: "GET" })
         return null;
       }
     }));
-    const tracks = normalizeCatholicSearchResults(payloads);
+    const tracks = normalizeCatholicSearchResults(payloads, 20);
     if (!tracks.length) throw new Error("No Catholic songs were found from the live discovery sources. Try refreshing again later.");
     return { tracks, updatedAt: new Date().toISOString(), sourceUrl: TIKTOK_CATHOLIC_DISCOVERY_URL };
   });
