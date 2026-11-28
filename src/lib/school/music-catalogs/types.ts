@@ -13,4 +13,5 @@ export type MusicCatalogResult = {
   licenseName: string;
   licenseUrl: string;
   rank?: number;
+  previewUrl?: string;
 };
