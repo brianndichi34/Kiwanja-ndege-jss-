@@ -11,6 +11,7 @@ import { soundCloudSearchUrl, normalizeSoundCloudSearchResults } from "@/lib/sch
 import { internetArchiveGenreSearchUrl, internetArchiveSearchUrl, normalizeInternetArchiveResults, safeInternetArchiveFileUrl } from "@/lib/school/music-catalogs/internet-archive";
 import { normalizeYouTubeSearchResults, youtubeSearchUrl } from "@/lib/school/music-catalogs/youtube";
 import { KENYA_TOP_SONGS_URL, normalizeAppleKenyaChart } from "@/lib/school/music-catalogs/apple";
+import { applyYouTubeVideoStatistics, buildCriteriaTrendingChart, extractTikTokTrendSignals, normalizeYouTubeTrendingResults, TIKTOK_TRENDING_DISCOVERY_URLS, TRENDING_QUERIES, youtubeTrendingSearchUrl, youtubeVideoStatsUrl } from "@/lib/school/music-catalogs/trending";
 import { catholicSearchUrl, extractTikTokCatholicSignal, extractTikTokCatholicSongQueries, normalizeCatholicSearchResults, TIKTOK_CATHOLIC_DISCOVERY_URL, type TikTokCatholicSignal } from "@/lib/school/music-catalogs/catholic";
 import type { MusicCatalogProvider, MusicCatalogResult } from "@/lib/school/music-catalogs/types";
 import { canActorAccess, normalizeRoleAccess, type RoleAccessPolicy } from "@/lib/school/role-access";
@@ -2957,6 +2958,50 @@ export const getKenyanTrendingMusic = createServerFn({ method: "GET" })
     const chart = normalizeAppleKenyaChart(await response.json());
     if (!chart.tracks.length) throw new Error("Apple Music returned an empty or invalid Kenya Top 100 chart.");
     return { ...chart, sourceUrl: KENYA_TOP_SONGS_URL };
+  });
+
+export const getCriteriaTrendingMusic = createServerFn({ method: "GET" })
+  .handler(async () => {
+    const me = await requireActor();
+    if (!isTrueSuper(me)) throw new Error("Only the super admin can refresh the criteria-based Top 100 from Music Studio.");
+    const appleResponse = await fetch(KENYA_TOP_SONGS_URL, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10_000) });
+    if (!appleResponse.ok) throw new Error(`Apple Music Kenya fallback chart is temporarily unavailable (${appleResponse.status}).`);
+    const applePayload = await appleResponse.json();
+    const youtubeApiKey = process.env.YOUTUBE_API_KEY?.trim();
+    let youtubeEntries = [] as ReturnType<typeof normalizeYouTubeTrendingResults>;
+    if (youtubeApiKey) {
+      const searchPayloads = await Promise.all(TRENDING_QUERIES.map(async (query) => {
+        try {
+          const response = await fetch(youtubeTrendingSearchUrl(query, youtubeApiKey), { signal: AbortSignal.timeout(8_000) });
+          return response.ok ? { query, payload: await response.json() } : null;
+        } catch {
+          return null;
+        }
+      }));
+      const searchEntries = searchPayloads.flatMap((item) => item ? normalizeYouTubeTrendingResults(item.payload, item.query) : []);
+      const videoIds = [...new Set(searchEntries.map((entry) => new URL(entry.youtubeUrl).searchParams.get("v")).filter((id): id is string => Boolean(id)))];
+      let statsPayload: unknown = null;
+      if (videoIds.length) {
+        try {
+          const response = await fetch(youtubeVideoStatsUrl(videoIds, youtubeApiKey), { signal: AbortSignal.timeout(8_000) });
+          if (response.ok) statsPayload = await response.json();
+        } catch {
+          // Search-ranked results remain usable when the statistics request is unavailable.
+        }
+      }
+      youtubeEntries = applyYouTubeVideoStatistics(searchEntries, statsPayload);
+    }
+    const tiktokSignals = (await Promise.all(TIKTOK_TRENDING_DISCOVERY_URLS.map(async (sourceUrl) => {
+      try {
+        const response = await fetch(sourceUrl, { headers: { accept: "text/html" }, signal: AbortSignal.timeout(8_000) });
+        return response.ok ? extractTikTokTrendSignals(await response.text(), sourceUrl) : [];
+      } catch {
+        return [];
+      }
+    }))).flat();
+    const chart = buildCriteriaTrendingChart(applePayload, youtubeEntries, tiktokSignals, 100);
+    if (!chart.tracks.length) throw new Error("No songs were found for the criteria-based Top 100. Try refreshing again later.");
+    return { ...chart, sourceUrl: "TikTok + YouTube criteria with Apple Music Kenya fallback", youtubeConfigured: Boolean(youtubeApiKey) };
   });
 
 export const getCatholicTrendingMusic = createServerFn({ method: "GET" })

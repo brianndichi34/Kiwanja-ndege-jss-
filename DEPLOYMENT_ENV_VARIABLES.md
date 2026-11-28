@@ -14,6 +14,7 @@ Add these in Vercel > Project > Settings > Environment Variables (Production), t
 | `SUPER_ADMIN_PHONE` | `0717276195` |
 | `RESEND_API_KEY` | Optional. Needed only to email passwords and timetables. |
 | `EMAIL_FROM` | Optional. A sender verified in Resend, e.g. `Kiwanja Ndege JSS Portal <onboarding@resend.dev>` for testing. |
+| `YOUTUBE_API_KEY` | Optional but recommended for the criteria-based Top 100. Enables live YouTube view, like, comment, recency and search-ranking signals; keep it server-only in Vercel. |
 
 Never put real secrets in the project files or on GitHub.
 

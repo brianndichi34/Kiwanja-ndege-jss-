@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { btnGhost, inputClass } from "@/components/school/gate";
 import { formatPlaylistText, normalizeMusicOptions, parseMusicSetting, parsePlaylistText, resolveMusicSource, type MusicOptions, type MusicTrack } from "@/lib/school/music";
-import { getCatholicTrendingMusic, getKenyanTrendingMusic, searchMusicCatalog, searchSpotifyCatalog } from "@/lib/school/api";
+import { getCatholicTrendingMusic, getCriteriaTrendingMusic, getKenyanTrendingMusic, searchMusicCatalog, searchSpotifyCatalog } from "@/lib/school/api";
 import type { MusicCatalogProvider, MusicCatalogResult } from "@/lib/school/music-catalogs/types";
 import type { SpotifyCatalogTrack } from "@/lib/school/spotify";
 
@@ -47,6 +47,11 @@ export function MusicStudioCard({
   const [kenyaChartUpdatedAt, setKenyaChartUpdatedAt] = useState("");
   const [kenyaChartLoading, setKenyaChartLoading] = useState(false);
   const [kenyaChartError, setKenyaChartError] = useState("");
+  const [criteriaChart, setCriteriaChart] = useState<MusicCatalogResult[]>([]);
+  const [criteriaChartUpdatedAt, setCriteriaChartUpdatedAt] = useState("");
+  const [criteriaChartLoading, setCriteriaChartLoading] = useState(false);
+  const [criteriaChartError, setCriteriaChartError] = useState("");
+  const [top100Mode, setTop100Mode] = useState<"apple" | "criteria">("apple");
   const [catholicChart, setCatholicChart] = useState<MusicCatalogResult[]>([]);
   const [catholicChartUpdatedAt, setCatholicChartUpdatedAt] = useState("");
   const [catholicChartLoading, setCatholicChartLoading] = useState(false);
@@ -117,6 +122,20 @@ export function MusicStudioCard({
     }
   }
 
+  async function refreshCriteriaChart() {
+    setCriteriaChartLoading(true);
+    setCriteriaChartError("");
+    try {
+      const result = await getCriteriaTrendingMusic();
+      setCriteriaChart(result.tracks);
+      setCriteriaChartUpdatedAt(result.updatedAt || new Date().toISOString());
+    } catch (error) {
+      setCriteriaChartError(error instanceof Error ? error.message : "The criteria-based Top 100 could not be refreshed.");
+    } finally {
+      setCriteriaChartLoading(false);
+    }
+  }
+
   async function refreshCatholicChart() {
     setCatholicChartLoading(true);
     setCatholicChartError("");
@@ -133,15 +152,22 @@ export function MusicStudioCard({
   }
 
   useEffect(() => {
+    void refreshKenyaChart();
+    void refreshCriteriaChart();
     void refreshCatholicChart();
-    const interval = window.setInterval(() => { void refreshCatholicChart(); }, 30 * 60 * 1000);
+    const interval = window.setInterval(() => {
+      void refreshKenyaChart();
+      void refreshCriteriaChart();
+      void refreshCatholicChart();
+    }, 30 * 60 * 1000);
     return () => window.clearInterval(interval);
   }, []);
+  const activeTop100Chart = top100Mode === "apple" ? kenyaChart : criteriaChart;
 
-  function addKenyaChartToPlaylist() {
+  function addActiveTop100ToPlaylist() {
     const availableSlots = Math.max(0, 30 - nonEmptyLineCount);
-    if (!kenyaChart.length) {
-      flash("Load the Kenya Top 100 chart first.", true);
+    if (!activeTop100Chart.length) {
+      flash(`Load the ${top100Mode === "apple" ? "Apple Music" : "criteria-based"} Top 100 first.`, true);
       return;
     }
     if (!availableSlots) {
@@ -149,9 +175,9 @@ export function MusicStudioCard({
       return;
     }
     const existingUrls = new Set(parsedTracks.map((track) => track.url));
-    const tracksToAdd = kenyaChart.filter((track) => !existingUrls.has(track.playbackUrl)).slice(0, availableSlots);
+    const tracksToAdd = activeTop100Chart.filter((track) => !existingUrls.has(track.playbackUrl)).slice(0, availableSlots);
     if (!tracksToAdd.length) {
-      flash("All loaded Kenya chart tracks are already in the playlist.", true);
+      flash("All loaded Top 100 tracks are already in the playlist.", true);
       return;
     }
     const lines = tracksToAdd.map((track) => `${`${track.title}${track.artist ? ` — ${track.artist}` : ""}`.replaceAll("|", "—")} | ${(track.genre || musicGenre || "Mixed").replaceAll("|", "—")} | ${track.playbackUrl}`);
@@ -159,8 +185,7 @@ export function MusicStudioCard({
     setPlaylistText([...existing, ...lines].join("\n"));
     onFormChange({ musicUrl: "" });
     setPreviewLoaded(false);
-    const remaining = kenyaChart.length - tracksToAdd.length;
-    flash(`${tracksToAdd.length} Kenya chart track${tracksToAdd.length === 1 ? "" : "s"} added${remaining > 0 ? `; ${remaining} skipped because of duplicates or the 30-track limit` : ""}. Save the welcome-page settings to publish the playlist.`);
+    flash(`${tracksToAdd.length} Top 100 track${tracksToAdd.length === 1 ? "" : "s"} added. Save the welcome-page settings to publish the playlist.`);
   }
 
   function addCatholicChartToPlaylist() {
@@ -402,10 +427,11 @@ export function MusicStudioCard({
           <p className="text-xs text-muted">Internet Archive needs no key and returns public audio items with a source page for license review. Keys for the other catalogs stay server-side and are never sent to the browser.</p>
         </section>
         <section className="space-y-3 rounded-xl border border-brass/40 bg-brass/10 p-3" aria-labelledby="kenya-top-100-title">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div><h5 id="kenya-top-100-title" className="font-semibold text-navy">Kenya Top 100 trending music</h5><p className="text-xs text-muted">Live Kenya storefront chart from Apple Music. Refresh whenever you need the latest ranking; tracks can be added to the portal playlist.</p></div><div className="flex flex-wrap gap-2"><button className={btnGhost} type="button" disabled={kenyaChartLoading} onClick={() => { void refreshKenyaChart(); }}>{kenyaChartLoading ? "Refreshing…" : kenyaChart.length ? "Refresh chart" : "Load Top 100"}</button><button className={btnGhost} type="button" disabled={!kenyaChart.length || nonEmptyLineCount >= 30} onClick={addKenyaChartToPlaylist}>Add all available ({Math.max(0, 30 - nonEmptyLineCount)})</button></div></div>
-          {kenyaChartUpdatedAt ? <p className="text-xs text-muted">{kenyaChart.length} ranked tracks loaded · feed updated {kenyaChartUpdatedAt}</p> : null}
-          {kenyaChartError ? <p role="status" className="rounded-lg border border-bad/30 bg-bad/5 p-2 text-sm text-bad">{kenyaChartError}</p> : null}
-          {kenyaChart.length ? <ul className="grid max-h-[38rem] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">{kenyaChart.map((track) => { const alreadyAdded = parsedTracks.some((item) => item.url === track.playbackUrl); return <li key={`${track.id}-${track.rank}`} className="flex min-w-0 items-center gap-3 rounded-lg border border-line bg-card p-2"><span className="w-7 shrink-0 text-center text-sm font-bold text-navy">{track.rank}</span>{track.artworkUrl ? <img className="size-12 shrink-0 rounded object-cover" src={track.artworkUrl} alt="" loading="lazy" /> : <span className="grid size-12 shrink-0 place-items-center rounded bg-navy/10 text-xl" aria-hidden="true">♫</span>}<div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{track.title}</p><p className="truncate text-xs text-muted">{track.artist} · {track.genre}</p><a className="text-xs font-semibold text-navy underline" href={track.sourcePageUrl} target="_blank" rel="noreferrer">Open Apple Music ↗</a></div><button className={btnGhost} type="button" disabled={alreadyAdded || nonEmptyLineCount >= 30} onClick={() => addCatalogTrack(track)}>{alreadyAdded ? "Added" : "Add"}</button></li>; })}</ul> : <p className="text-sm text-muted">No chart loaded yet. Use the button above to fetch the current Kenya Top 100.</p>}
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><h5 id="kenya-top-100-title" className="font-semibold text-navy">Kenya Top 100 trending music</h5><p className="text-xs text-muted">Choose Apple Music’s current storefront chart or a general TikTok/YouTube criteria chart. Both sources refresh automatically on entry and every 30 minutes, and each can also be refreshed manually.</p></div><div className="flex flex-wrap gap-2"><button className={top100Mode === "apple" ? btnGhost + " bg-navy text-white" : btnGhost} type="button" onClick={() => setTop100Mode("apple")}>Apple Music Top 100</button><button className={top100Mode === "criteria" ? btnGhost + " bg-navy text-white" : btnGhost} type="button" onClick={() => setTop100Mode("criteria")}>TikTok/YouTube criteria Top 100</button><button className={btnGhost} type="button" disabled={top100Mode === "apple" ? kenyaChartLoading : criteriaChartLoading} onClick={() => { void (top100Mode === "apple" ? refreshKenyaChart() : refreshCriteriaChart()); }}>{(top100Mode === "apple" ? kenyaChartLoading : criteriaChartLoading) ? "Refreshing…" : "Refresh selected chart"}</button><button className={btnGhost} type="button" disabled={!activeTop100Chart.length || nonEmptyLineCount >= 30} onClick={addActiveTop100ToPlaylist}>Add all available ({Math.max(0, 30 - nonEmptyLineCount)})</button></div></div>
+          <p className="text-xs text-muted">{top100Mode === "apple" ? `${kenyaChart.length} Apple Music tracks loaded${kenyaChartUpdatedAt ? ` · updated ${kenyaChartUpdatedAt}` : ""}` : `${criteriaChart.length} criteria-ranked tracks loaded${criteriaChartUpdatedAt ? ` · updated ${criteriaChartUpdatedAt}` : ""}`}</p>
+          {kenyaChartError && top100Mode === "apple" ? <p role="status" className="rounded-lg border border-bad/30 bg-bad/5 p-2 text-sm text-bad">{kenyaChartError}</p> : null}
+          {criteriaChartError && top100Mode === "criteria" ? <p role="status" className="rounded-lg border border-bad/30 bg-bad/5 p-2 text-sm text-bad">{criteriaChartError}</p> : null}
+          {activeTop100Chart.length ? <ul className="grid max-h-[38rem] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">{activeTop100Chart.map((track) => { const alreadyAdded = parsedTracks.some((item) => item.url === track.playbackUrl); return <li key={`${track.id}-${track.rank}`} className="flex min-w-0 items-center gap-3 rounded-lg border border-line bg-card p-2"><span className="w-7 shrink-0 text-center text-sm font-bold text-navy">{track.rank}</span>{track.artworkUrl ? <img className="size-12 shrink-0 rounded object-cover" src={track.artworkUrl} alt="" loading="lazy" /> : <span className="grid size-12 shrink-0 place-items-center rounded bg-navy/10 text-xl" aria-hidden="true">♫</span>}<div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{track.title}</p><p className="truncate text-xs text-muted">{track.artist} · {track.genre}</p>{track.trendSignals?.length ? <p className="truncate text-xs text-muted" title={track.trendSignals.join(" · ")}>{track.trendSignals.slice(0, 2).join(" · ")}</p> : null}<a className="text-xs font-semibold text-navy underline" href={track.sourcePageUrl} target="_blank" rel="noreferrer">Open {top100Mode === "apple" ? "Apple Music" : track.provider} ↗</a></div><button className={btnGhost} type="button" disabled={alreadyAdded || nonEmptyLineCount >= 30} onClick={() => addCatalogTrack(track)}>{alreadyAdded ? "Added" : "Add"}</button></li>; })}</ul> : <p className="text-sm text-muted">No chart loaded yet. Use either chart button above to refresh it.</p>}
         </section>
         <section className="space-y-3 rounded-xl border border-line bg-card p-3" aria-labelledby="catholic-top-10-title">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><h5 id="catholic-top-10-title" className="font-semibold text-navy">East African Kiswahili Catholic Top 20</h5><p className="text-xs text-muted">Automatically loads on entry and refreshes every 30 minutes. It prioritizes Kiswahili, Kenyan, Tanzanian, Kikuyu, and TikTok-style Catholic song searches, then fills remaining places from Apple Music.</p></div><div className="flex flex-wrap items-center gap-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={catholicChart.length > 0 && selectedCatholicTrackIds.length === catholicChart.length} disabled={!catholicChart.length} onChange={(event) => setSelectedCatholicTrackIds(event.target.checked ? catholicChart.map((track) => track.id) : [])} /> Select all</label><button className={btnGhost} type="button" disabled={catholicChartLoading} onClick={() => { void refreshCatholicChart(); }}>{catholicChartLoading ? "Refreshing…" : catholicChart.length ? "Refresh Kiswahili Top 20" : "Load Kiswahili Top 20"}</button><button className={btnGhost} type="button" disabled={!selectedCatholicTrackIds.length || nonEmptyLineCount >= 30} onClick={addSelectedCatholicTracksToPlaylist}>Add selected ({selectedCatholicTrackIds.length})</button><button className={btnGhost} type="button" disabled={!catholicChart.length || nonEmptyLineCount >= 30} onClick={addCatholicChartToPlaylist}>Add all available ({Math.max(0, 30 - nonEmptyLineCount)})</button></div></div>
