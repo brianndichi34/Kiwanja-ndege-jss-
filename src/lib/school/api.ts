@@ -11,7 +11,7 @@ import { soundCloudSearchUrl, normalizeSoundCloudSearchResults } from "@/lib/sch
 import { internetArchiveGenreSearchUrl, internetArchiveSearchUrl, normalizeInternetArchiveResults, safeInternetArchiveFileUrl } from "@/lib/school/music-catalogs/internet-archive";
 import { normalizeYouTubeSearchResults, youtubeSearchUrl } from "@/lib/school/music-catalogs/youtube";
 import { KENYA_TOP_SONGS_URL, normalizeAppleKenyaChart } from "@/lib/school/music-catalogs/apple";
-import { catholicSearchUrl, extractTikTokCatholicSongQueries, normalizeCatholicSearchResults, TIKTOK_CATHOLIC_DISCOVERY_URL } from "@/lib/school/music-catalogs/catholic";
+import { catholicSearchUrl, extractTikTokCatholicSignal, extractTikTokCatholicSongQueries, normalizeCatholicSearchResults, TIKTOK_CATHOLIC_DISCOVERY_URL, type TikTokCatholicSignal } from "@/lib/school/music-catalogs/catholic";
 import type { MusicCatalogProvider, MusicCatalogResult } from "@/lib/school/music-catalogs/types";
 import { canActorAccess, normalizeRoleAccess, type RoleAccessPolicy } from "@/lib/school/role-access";
 import { DEFAULT_ADMISSION_NUMBER_SETTINGS, normalizeAdmissionNumberSettings, validateAdmissionNumberSettings, type AdmissionNumberSettings } from "@/lib/school/admission-number";
@@ -2964,6 +2964,19 @@ export const getCatholicTrendingMusic = createServerFn({ method: "GET" })
     const me = await requireActor();
     if (!isTrueSuper(me)) throw new Error("Only the super admin can refresh Catholic trending music from Music Studio.");
     let tiktokHtml = "";
+    const linkedTikTokUrls = ["https://vt.tiktok.com/ZSsUbdbgx/", "https://vt.tiktok.com/ZSsUbL4Hf/"];
+    const linkedSignals: TikTokCatholicSignal[] = [];
+    for (const sourceUrl of linkedTikTokUrls) {
+      try {
+        const response = await fetch(sourceUrl, { headers: { accept: "text/html" }, signal: AbortSignal.timeout(8_000) });
+        if (response.ok) {
+          const signal = extractTikTokCatholicSignal(await response.text(), sourceUrl);
+          if (signal) linkedSignals.push(signal);
+        }
+      } catch {
+        // Continue with the public discovery page and Apple search if a linked video is unavailable.
+      }
+    }
     try {
       const response = await fetch(TIKTOK_CATHOLIC_DISCOVERY_URL, { headers: { accept: "text/html" }, signal: AbortSignal.timeout(8_000) });
       if (response.ok) tiktokHtml = await response.text();
@@ -2971,6 +2984,9 @@ export const getCatholicTrendingMusic = createServerFn({ method: "GET" })
       // Apple search remains a useful fallback when TikTok blocks server-side discovery.
     }
     const tiktokQueries = extractTikTokCatholicSongQueries(tiktokHtml);
+    const linkedQueries = linkedSignals
+      .sort((a, b) => (b.playCount + b.diggCount * 10 + b.shareCount * 25) - (a.playCount + a.diggCount * 10 + a.shareCount * 25))
+      .map((signal) => [signal.query, "ke"] as const);
     const regionalQueries = [
       ["catholic kiswahili songs", "ke"],
       ["nyimbo za kikatoliki", "ke"],
@@ -2983,7 +2999,7 @@ export const getCatholicTrendingMusic = createServerFn({ method: "GET" })
       ["catholic songs kiswahili", "ke"],
       ["nyimbo za kwaresma", "ke"],
     ] as const;
-    const queries = [...regionalQueries, ...tiktokQueries.map((query) => [query, "ke"] as const), ["catholic songs", "ke"] as const, ["catholic worship", "ke"] as const];
+    const queries = [...linkedQueries, ...regionalQueries, ...tiktokQueries.map((query) => [query, "ke"] as const), ["catholic songs", "ke"] as const, ["catholic worship", "ke"] as const];
     const payloads = await Promise.all(queries.slice(0, 16).map(async ([query, country]) => {
       try {
         const response = await fetch(catholicSearchUrl(query, country), { signal: AbortSignal.timeout(8_000) });
