@@ -2971,10 +2971,22 @@ export const getCatholicTrendingMusic = createServerFn({ method: "GET" })
       // Apple search remains a useful fallback when TikTok blocks server-side discovery.
     }
     const tiktokQueries = extractTikTokCatholicSongQueries(tiktokHtml);
-    const queries = [...new Set([...tiktokQueries, "catholic songs", "catholic worship", "catholic hymn"])].slice(0, 8);
-    const payloads = await Promise.all(queries.map(async (query) => {
+    const regionalQueries = [
+      ["catholic kiswahili songs", "ke"],
+      ["nyimbo za kikatoliki", "ke"],
+      ["catholic kikuyu songs", "ke"],
+      ["catholic swahili worship", "tz"],
+      ["catholic songs kenya", "ke"],
+      ["catholic songs tanzania", "tz"],
+      ["Pasipo Wewe Ningekuwa Aje", "ke"],
+      ["Nena Bwana Jaza Bass", "ke"],
+      ["catholic songs kiswahili", "ke"],
+      ["nyimbo za kwaresma", "ke"],
+    ] as const;
+    const queries = [...regionalQueries, ...tiktokQueries.map((query) => [query, "ke"] as const), ["catholic songs", "ke"] as const, ["catholic worship", "ke"] as const];
+    const payloads = await Promise.all(queries.slice(0, 16).map(async ([query, country]) => {
       try {
-        const response = await fetch(catholicSearchUrl(query), { signal: AbortSignal.timeout(8_000) });
+        const response = await fetch(catholicSearchUrl(query, country), { signal: AbortSignal.timeout(8_000) });
         return response.ok ? await response.json() : null;
       } catch {
         return null;

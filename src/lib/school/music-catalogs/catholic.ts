@@ -19,8 +19,8 @@ function safeUrl(value: unknown, hosts: string[]): string {
   }
 }
 
-export function catholicSearchUrl(term: string): string {
-  const params = new URLSearchParams({ term, country: "ke", media: "music", entity: "song", limit: "25" });
+export function catholicSearchUrl(term: string, country = "ke"): string {
+  const params = new URLSearchParams({ term, country, media: "music", entity: "song", limit: "25" });
   return `${ITUNES_SEARCH_URL}?${params.toString()}`;
 }
 
