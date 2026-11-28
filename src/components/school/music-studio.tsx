@@ -111,6 +111,31 @@ export function MusicStudioCard({
     }
   }
 
+  function addKenyaChartToPlaylist() {
+    const availableSlots = Math.max(0, 30 - nonEmptyLineCount);
+    if (!kenyaChart.length) {
+      flash("Load the Kenya Top 100 chart first.", true);
+      return;
+    }
+    if (!availableSlots) {
+      flash("The playlist already has 30 tracks. Remove a track before adding chart music.", true);
+      return;
+    }
+    const existingUrls = new Set(parsedTracks.map((track) => track.url));
+    const tracksToAdd = kenyaChart.filter((track) => !existingUrls.has(track.playbackUrl)).slice(0, availableSlots);
+    if (!tracksToAdd.length) {
+      flash("All loaded Kenya chart tracks are already in the playlist.", true);
+      return;
+    }
+    const lines = tracksToAdd.map((track) => `${`${track.title}${track.artist ? ` — ${track.artist}` : ""}`.replaceAll("|", "—")} | ${(track.genre || musicGenre || "Mixed").replaceAll("|", "—")} | ${track.playbackUrl}`);
+    const existing = playlistText.split(/\r?\n/).filter((item) => item.trim());
+    setPlaylistText([...existing, ...lines].join("\n"));
+    onFormChange({ musicUrl: "" });
+    setPreviewLoaded(false);
+    const remaining = kenyaChart.length - tracksToAdd.length;
+    flash(`${tracksToAdd.length} Kenya chart track${tracksToAdd.length === 1 ? "" : "s"} added${remaining > 0 ? `; ${remaining} skipped because of duplicates or the 30-track limit` : ""}. Save the welcome-page settings to publish the playlist.`);
+  }
+
   function addCatalogTrack(track: MusicCatalogResult) {
     if (parsedTracks.some((item) => item.url === track.playbackUrl)) {
       flash("That selection is already in the playlist.", true);
@@ -300,7 +325,7 @@ export function MusicStudioCard({
           <p className="text-xs text-muted">Internet Archive needs no key and returns public audio items with a source page for license review. Keys for the other catalogs stay server-side and are never sent to the browser.</p>
         </section>
         <section className="space-y-3 rounded-xl border border-brass/40 bg-brass/10 p-3" aria-labelledby="kenya-top-100-title">
-          <div className="flex flex-wrap items-start justify-between gap-3"><div><h5 id="kenya-top-100-title" className="font-semibold text-navy">Kenya Top 100 trending music</h5><p className="text-xs text-muted">Live Kenya storefront chart from Apple Music. Refresh whenever you need the latest ranking; tracks can be added to the portal playlist.</p></div><button className={btnGhost} type="button" disabled={kenyaChartLoading} onClick={() => { void refreshKenyaChart(); }}>{kenyaChartLoading ? "Refreshing…" : kenyaChart.length ? "Refresh chart" : "Load Top 100"}</button></div>
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><h5 id="kenya-top-100-title" className="font-semibold text-navy">Kenya Top 100 trending music</h5><p className="text-xs text-muted">Live Kenya storefront chart from Apple Music. Refresh whenever you need the latest ranking; tracks can be added to the portal playlist.</p></div><div className="flex flex-wrap gap-2"><button className={btnGhost} type="button" disabled={kenyaChartLoading} onClick={() => { void refreshKenyaChart(); }}>{kenyaChartLoading ? "Refreshing…" : kenyaChart.length ? "Refresh chart" : "Load Top 100"}</button><button className={btnGhost} type="button" disabled={!kenyaChart.length || nonEmptyLineCount >= 30} onClick={addKenyaChartToPlaylist}>Add all available ({Math.max(0, 30 - nonEmptyLineCount)})</button></div></div>
           {kenyaChartUpdatedAt ? <p className="text-xs text-muted">{kenyaChart.length} ranked tracks loaded · feed updated {kenyaChartUpdatedAt}</p> : null}
           {kenyaChartError ? <p role="status" className="rounded-lg border border-bad/30 bg-bad/5 p-2 text-sm text-bad">{kenyaChartError}</p> : null}
           {kenyaChart.length ? <ul className="grid max-h-[38rem] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">{kenyaChart.map((track) => { const alreadyAdded = parsedTracks.some((item) => item.url === track.playbackUrl); return <li key={`${track.id}-${track.rank}`} className="flex min-w-0 items-center gap-3 rounded-lg border border-line bg-card p-2"><span className="w-7 shrink-0 text-center text-sm font-bold text-navy">{track.rank}</span>{track.artworkUrl ? <img className="size-12 shrink-0 rounded object-cover" src={track.artworkUrl} alt="" loading="lazy" /> : <span className="grid size-12 shrink-0 place-items-center rounded bg-navy/10 text-xl" aria-hidden="true">♫</span>}<div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{track.title}</p><p className="truncate text-xs text-muted">{track.artist} · {track.genre}</p><a className="text-xs font-semibold text-navy underline" href={track.sourcePageUrl} target="_blank" rel="noreferrer">Open Apple Music ↗</a></div><button className={btnGhost} type="button" disabled={alreadyAdded || nonEmptyLineCount >= 30} onClick={() => addCatalogTrack(track)}>{alreadyAdded ? "Added" : "Add"}</button></li>; })}</ul> : <p className="text-sm text-muted">No chart loaded yet. Use the button above to fetch the current Kenya Top 100.</p>}
