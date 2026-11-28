@@ -12,7 +12,7 @@ import { internetArchiveGenreSearchUrl, internetArchiveSearchUrl, normalizeInter
 import { normalizeYouTubeSearchResults, youtubeSearchUrl } from "@/lib/school/music-catalogs/youtube";
 import { KENYA_TOP_SONGS_URL, normalizeAppleKenyaChart } from "@/lib/school/music-catalogs/apple";
 import { applyYouTubeVideoStatistics, buildCriteriaTrendingChart, extractTikTokTrendSignals, normalizeYouTubeTrendingResults, TIKTOK_TRENDING_DISCOVERY_URLS, TRENDING_QUERIES, youtubeTrendingSearchUrl, youtubeVideoStatsUrl } from "@/lib/school/music-catalogs/trending";
-import { catholicSearchUrl, extractTikTokCatholicSignal, extractTikTokCatholicSongQueries, normalizeCatholicSearchResults, TIKTOK_CATHOLIC_DISCOVERY_URL, type TikTokCatholicSignal } from "@/lib/school/music-catalogs/catholic";
+import { catholicSearchUrl, extractTikTokCatholicSignal, extractTikTokCatholicSongQueries, normalizeCatholicSearchResults, prioritizeCatholicResults, TIKTOK_CATHOLIC_DISCOVERY_URL, type TikTokCatholicSignal } from "@/lib/school/music-catalogs/catholic";
 import type { MusicCatalogProvider, MusicCatalogResult } from "@/lib/school/music-catalogs/types";
 import { canActorAccess, normalizeRoleAccess, type RoleAccessPolicy } from "@/lib/school/role-access";
 import { DEFAULT_ADMISSION_NUMBER_SETTINGS, normalizeAdmissionNumberSettings, validateAdmissionNumberSettings, type AdmissionNumberSettings } from "@/lib/school/admission-number";
@@ -3039,6 +3039,8 @@ export const getCatholicTrendingMusic = createServerFn({ method: "GET" })
       ["catholic swahili worship", "tz"],
       ["catholic songs kenya", "ke"],
       ["catholic songs tanzania", "tz"],
+      ["St Hildegard Choir South B", "ke"],
+      ["Zacharia Gerald Catholic choir", "ke"],
       ["KMK Makuburi Catholic choir", "tz"],
       ["Mt Kizito Makuburi", "tz"],
       ["Kwaya Ya Mtakatifu Kizito Makuburi", "tz"],
@@ -3066,7 +3068,7 @@ export const getCatholicTrendingMusic = createServerFn({ method: "GET" })
         return null;
       }
     }));
-    const tracks = normalizeCatholicSearchResults(payloads, 20);
+    const tracks = prioritizeCatholicResults(normalizeCatholicSearchResults(payloads, 100), 20);
     if (!tracks.length) throw new Error("No Catholic songs were found from the live discovery sources. Try refreshing again later.");
     return { tracks, updatedAt: new Date().toISOString(), sourceUrl: TIKTOK_CATHOLIC_DISCOVERY_URL };
   });

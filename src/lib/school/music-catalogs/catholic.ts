@@ -3,6 +3,33 @@ import type { MusicCatalogResult } from "./types.ts";
 export const TIKTOK_CATHOLIC_DISCOVERY_URL = "https://www.tiktok.com/discover/trending-catholic-songs-in-tiktok";
 export type TikTokCatholicSignal = { query: string; playCount: number; diggCount: number; shareCount: number; createTime: number; sourceUrl: string };
 const ITUNES_SEARCH_URL = "https://itunes.apple.com/search";
+const CATHOLIC_PRIORITY_ARTIST_PATTERNS = [
+  /st\.? hildegard|hildegard choir|zacharia(?:h|) gerald/i,
+  /makuburi|mtakatifu kizito/i,
+  /saint joseph cathedral|st\.? joseph|mt\.? yoseph|mt\.? josefu/i,
+  /maria goreth/i,
+  /sauti tamu/i,
+  /holy trinity/i,
+  /st\.? john kusyomuomo/i,
+  /st\.? cecilia/i,
+  /kmc arusha cathedral/i,
+  /st\.? francis of assisi kathumbe/i,
+  /st\.? timons rabondo/i,
+  /christ the king cathedral/i,
+  /st\.? mary(?:'s)? catholic choir/i,
+  /kwaya kuu/i,
+  /kwaya ya mtakatifu/i,
+  /mtakatifu/i,
+  /cathedral choir/i,
+  /catholic choir/i,
+  /parish choir/i,
+  /diocese choir/i,
+  /church choir/i,
+  /catholic church songs/i,
+  /dokc tv catholic/i,
+  /kenyatta university catholic choir/i,
+  /kwaya ya mt\.?/i,
+];
 
 type AppleSearchEntry = { trackId?: unknown; trackName?: unknown; artistName?: unknown; trackViewUrl?: unknown; artworkUrl100?: unknown; collectionName?: unknown; previewUrl?: unknown };
 
@@ -49,6 +76,22 @@ export function isCatholicMusicEntry(entry: { artistName?: unknown; collectionNa
     .map((value) => text(value, 240).toLocaleLowerCase())
     .join(" ");
   return /catholic|kwaya|choir|church|cathedral|parish|diocese|seminary|mtakatifu|\bsaint\b|\bst\.?\b|makuburi|holy trinity|sauti tamu|maria goreth/.test(identity);
+}
+
+export function isPriorityCatholicMusicEntry(entry: { artistName?: unknown; collectionName?: unknown }): boolean {
+  const identity = [entry.artistName, entry.collectionName]
+    .map((value) => text(value, 240))
+    .join(" ");
+  return CATHOLIC_PRIORITY_ARTIST_PATTERNS.some((pattern) => pattern.test(identity));
+}
+
+/** Keep roughly 75% of the chart anchored to the curated Catholic artist pool. */
+export function prioritizeCatholicResults(tracks: MusicCatalogResult[], max = 20): MusicCatalogResult[] {
+  const priorityCount = Math.ceil(max * 0.75);
+  const priority = tracks.filter((track) => isPriorityCatholicMusicEntry({ artistName: track.artist }));
+  const other = tracks.filter((track) => !isPriorityCatholicMusicEntry({ artistName: track.artist }));
+  return [...priority.slice(0, priorityCount), ...other, ...priority.slice(priorityCount)].slice(0, max)
+    .map((track, index) => ({ ...track, rank: index + 1 }));
 }
 
 export function normalizeCatholicSearchResults(payloads: unknown[], max = 10): MusicCatalogResult[] {

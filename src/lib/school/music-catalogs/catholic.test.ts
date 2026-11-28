@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { extractTikTokCatholicSignal, isCatholicMusicEntry, normalizeCatholicSearchResults } from "./catholic.ts";
+import { extractTikTokCatholicSignal, isCatholicMusicEntry, normalizeCatholicSearchResults, prioritizeCatholicResults } from "./catholic.ts";
 
 test("normalizes live Apple Catholic search results with numeric track IDs", () => {
   const tracks = normalizeCatholicSearchResults([{ results: [{ trackId: 1888189820, trackName: "Here I Am Lord", artistName: "Catholic Church Songs", trackViewUrl: "https://music.apple.com/ke/album/here-i-am-lord/1888189533?i=1888189820", artworkUrl100: "https://is1-ssl.mzstatic.com/image/thumb/example/100x100bb.jpg", previewUrl: "https://audio-ssl.itunes.apple.com/itunes-assets/example.m4a" }] }], 20);
@@ -26,4 +26,22 @@ test("keeps the Catholic chart limited to Catholic church-music identities", () 
     { trackId: 2, trackName: "Jitwike Godoro", artistName: "Mtakatifu Kizito Makuburi Choir", trackViewUrl: "https://music.apple.com/ke/song/2" },
   ] }], 20);
   assert.deepEqual(tracks.map((track) => track.id), ["2"]);
+});
+
+test("prioritizes approximately 75 percent of the Top 20 from curated Catholic artists", () => {
+  const results = Array.from({ length: 15 }, (_, index) => ({
+    trackId: index + 1,
+    trackName: `Priority song ${index + 1}`,
+    artistName: index === 0 ? "St. Hildegard Choir" : "Mtakatifu Kizito Makuburi Choir",
+    trackViewUrl: `https://music.apple.com/ke/song/${index + 1}`,
+  }));
+  results.push(...Array.from({ length: 5 }, (_, index) => ({
+    trackId: index + 16,
+    trackName: `Discovery song ${index + 1}`,
+    artistName: "Kwaya ya Parokia Catholic Discovery",
+    trackViewUrl: `https://music.apple.com/ke/song/${index + 16}`,
+  })));
+  const ranked = prioritizeCatholicResults(normalizeCatholicSearchResults([{ results }], 100), 20);
+  assert.equal(ranked.slice(0, 15).filter((track) => /Hildegard|Makuburi/.test(track.artist)).length, 15);
+  assert.equal(ranked.length, 20);
 });
