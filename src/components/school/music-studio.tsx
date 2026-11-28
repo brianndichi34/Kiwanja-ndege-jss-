@@ -191,7 +191,7 @@ export function MusicStudioCard({
   function addCatholicChartToPlaylist() {
     const availableSlots = Math.max(0, 30 - nonEmptyLineCount);
     if (!catholicChart.length) {
-      flash("Load the Catholic Top 10 first.", true);
+      flash("Load the Catholic Top 20 first.", true);
       return;
     }
     if (!availableSlots) {

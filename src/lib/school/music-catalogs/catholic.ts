@@ -43,6 +43,14 @@ export function extractTikTokCatholicSignal(html: string, sourceUrl: string): Ti
   return { query: candidate, playCount: Number(stats[4]), diggCount: Number(stats[1]), shareCount: Number(stats[2]), createTime, sourceUrl };
 }
 
+/** Keep generic Apple Music search results out of the Catholic chart. */
+export function isCatholicMusicEntry(entry: { artistName?: unknown; collectionName?: unknown; trackName?: unknown }): boolean {
+  const identity = [entry.artistName, entry.collectionName]
+    .map((value) => text(value, 240).toLocaleLowerCase())
+    .join(" ");
+  return /catholic|kwaya|choir|church|cathedral|parish|diocese|seminary|mtakatifu|\bsaint\b|\bst\.?\b|makuburi|holy trinity/.test(identity);
+}
+
 export function normalizeCatholicSearchResults(payloads: unknown[], max = 10): MusicCatalogResult[] {
   const seen = new Set<string>();
   const tracks: MusicCatalogResult[] = [];
@@ -54,6 +62,7 @@ export function normalizeCatholicSearchResults(payloads: unknown[], max = 10): M
       const id = typeof entry.trackId === "number" && Number.isSafeInteger(entry.trackId) ? String(entry.trackId) : text(entry.trackId, 80);
       const title = text(entry.trackName, 180);
       const artist = text(entry.artistName, 180);
+      if (!isCatholicMusicEntry(entry)) continue;
       const sourcePageUrl = safeUrl(entry.trackViewUrl, ["music.apple.com"]);
       if (!id || !title || !artist || !sourcePageUrl || seen.has(id)) continue;
       const artworkUrl = safeUrl(entry.artworkUrl100, ["is1-ssl.mzstatic.com"]);
