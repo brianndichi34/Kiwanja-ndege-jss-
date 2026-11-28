@@ -46,8 +46,9 @@ export function normalizeCatholicSearchResults(payloads: unknown[], max = 10): M
       const sourcePageUrl = safeUrl(entry.trackViewUrl, ["music.apple.com"]);
       if (!id || !title || !artist || !sourcePageUrl || seen.has(id)) continue;
       const artworkUrl = safeUrl(entry.artworkUrl100, ["is1-ssl.mzstatic.com"]);
+      const previewUrl = safeUrl(entry.previewUrl, ["audio-ssl.itunes.apple.com"]);
       seen.add(id);
-      tracks.push({ provider: "Apple Music", id, title, artist, genre: "Catholic / worship", playbackUrl: sourcePageUrl, artworkUrl, sourcePageUrl, credit: `${artist} · live Catholic discovery`, licenseName: "Apple Music link", licenseUrl: sourcePageUrl, rank: tracks.length + 1 });
+      tracks.push({ provider: "Apple Music", id, title, artist, genre: "Catholic / worship", playbackUrl: sourcePageUrl, artworkUrl, sourcePageUrl, credit: `${artist} · live Catholic discovery`, licenseName: "Apple Music link", licenseUrl: sourcePageUrl, rank: tracks.length + 1, ...(previewUrl ? { previewUrl } : {}) });
       if (tracks.length >= max) return tracks;
     }
   }
