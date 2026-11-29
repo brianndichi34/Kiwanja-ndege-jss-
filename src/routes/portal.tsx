@@ -19,6 +19,7 @@ import { StaffMusicDock } from "@/components/school/music-dock";
 import { getWorkspace, getWelcomePage, logout } from "@/lib/school/api";
 import { visibleViews, type Workspace } from "@/lib/school/model";
 import { parseMusicSetting, type MusicOptions } from "@/lib/school/music";
+import { canActorAccess } from "@/lib/school/role-access";
 import { applyDisplayPreferences, DEFAULT_DISPLAY_PREFERENCES, DISPLAY_PALETTES, readDisplayPreferences, saveDisplayPreferences, type LocalDisplayPreferences } from "@/lib/school/display";
 
 const LABELS: Record<string, string> = {
@@ -280,7 +281,7 @@ function PortalPage() {
           {current === "results" ? <ResultsView {...gate} /> : null}
         </div>
       </div>
-      {ws.me.active ? <StaffMusicDock url={staffMusic.enabled ? staffMusic.url : ""} options={staffMusic.options || {}} /> : null}
+      {ws.me.active && canActorAccess(ws.roleAccess, ws.me.role, "music", "view") ? <StaffMusicDock url={staffMusic.enabled ? staffMusic.url : ""} options={staffMusic.options || {}} /> : null}
     </div>
   );
 }

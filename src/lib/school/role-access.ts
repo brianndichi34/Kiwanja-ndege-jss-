@@ -1,20 +1,20 @@
 export const ACCESS_GROUPS = ["admin", "teacher", "parent", "student", "qr_guest"] as const;
 export type AccessGroup = (typeof ACCESS_GROUPS)[number];
-export const ACCESS_AREAS = ["reports", "analysis", "marklists", "familyResults"] as const;
+export const ACCESS_AREAS = ["reports", "analysis", "marklists", "familyResults", "music"] as const;
 export type AccessArea = (typeof ACCESS_AREAS)[number];
 export type AccessRule = { view: boolean; download: boolean };
 export type RoleAccessPolicy = Record<AccessGroup, Record<AccessArea, AccessRule>>;
 
 const rule = (view: boolean, download = view): AccessRule => ({ view, download });
-const row = (reports: AccessRule, analysis: AccessRule, marklists: AccessRule, familyResults: AccessRule) => ({ reports, analysis, marklists, familyResults });
+const row = (reports: AccessRule, analysis: AccessRule, marklists: AccessRule, familyResults: AccessRule, music: AccessRule) => ({ reports, analysis, marklists, familyResults, music });
 
 /** Defaults preserve the existing Kiwanja visibility and capabilities. */
 export const DEFAULT_ROLE_ACCESS: RoleAccessPolicy = {
-  admin: row(rule(true), rule(true), rule(true), rule(true)),
-  teacher: row(rule(true), rule(true), rule(true), rule(false, false)),
-  parent: row(rule(false, false), rule(false, false), rule(false, false), rule(true)),
-  student: row(rule(false, false), rule(false, false), rule(false, false), rule(true)),
-  qr_guest: row(rule(true, false), rule(false, false), rule(false, false), rule(false, false)),
+  admin: row(rule(true), rule(true), rule(true), rule(true), rule(true)),
+  teacher: row(rule(true), rule(true), rule(true), rule(false, false), rule(true)),
+  parent: row(rule(false, false), rule(false, false), rule(false, false), rule(true), rule(true)),
+  student: row(rule(false, false), rule(false, false), rule(false, false), rule(true), rule(true)),
+  qr_guest: row(rule(true, false), rule(false, false), rule(false, false), rule(false, false), rule(false, false)),
 };
 
 export function normalizeRoleAccess(value: unknown): RoleAccessPolicy {

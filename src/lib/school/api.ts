@@ -4,7 +4,7 @@ import { getSql, type Sql } from "@/lib/db";
 import type { AppearancePalette, Assignment, AvailabilityLevel, Band, ClassConstraint, Decorated, Exam, Grade, Learner, LessonRelation, MailItem, Mark, MarkControl, Me, Placement, Profile, ReportExtras, Role, StaffMember, Stream, Subject, SubjectConstraint, SubjectRemark, SubjectTeacherSlot, TeacherContract, TermAssessment, TermNote, TimetableAvailability, TimetableEntry, TimetablePeriod, TimetableRequirement, TimetableRoom, TimetableState, TimetableVersion, Workspace } from "@/lib/school/model";
 import { DEFAULT_APPEARANCE, isAdmin, buildBoards, decorate, can, canEditLearner, canEditMark, canManageTimetable } from "@/lib/school/model";
 import { initialsForSubject, meanForPeriod, previousPeriod } from "@/lib/school/extras";
-import { canReadPortalMusic, isSupportedMusicSource, normalizeMusicAttribution, normalizeMusicOptions } from "@/lib/school/music";
+import { isSupportedMusicSource, normalizeMusicAttribution, normalizeMusicOptions } from "@/lib/school/music";
 import { normalizeSpotifyTrackResults, spotifyTrackSearchUrl } from "@/lib/school/spotify";
 import { jamendoSearchUrl, normalizeJamendoSearchResults } from "@/lib/school/music-catalogs/jamendo";
 import { soundCloudSearchUrl, normalizeSoundCloudSearchResults } from "@/lib/school/music-catalogs/soundcloud";
@@ -3081,7 +3081,8 @@ export const getWelcomePage = createServerFn({ method: "GET" }).handler(async ()
   const profileLogoRows = row.logoData ? [] : await sql<{ logoData: string }>`select logo_data as "logoData" from school_profile where id = 1`;
   const sharedLogoData = row.logoData || profileLogoRows[0]?.logoData || "";
   const actor = await readActor();
-  const canReadMusic = canReadPortalMusic(actor?.role);
+  const roleAccess = await readRoleAccess(sql);
+  const canReadMusic = Boolean(actor && canActorAccess(roleAccess, actor.role, "music", "view"));
   let parsed: unknown = {};
   let display: unknown = {};
   try { parsed = JSON.parse(row.appearanceJson || "{}"); } catch { parsed = {}; }
