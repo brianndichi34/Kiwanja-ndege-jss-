@@ -362,7 +362,7 @@ export function MusicStudioCard({
   return <section className="overflow-hidden rounded-2xl border border-line bg-gradient-to-br from-navy/5 via-card to-brass/10">
     <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-4">
       <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-navy text-2xl text-white shadow" aria-hidden="true">♫</div>
-      <div className="min-w-0 flex-1"><h3 className="font-semibold text-navy">Music studio</h3><p className="text-xs text-muted">Keep music playback inside the portal for signed-in users. Use direct audio streams, supported provider players, or automatic keyless discovery.</p></div>
+      <div className="min-w-0 flex-1"><h3 className="font-semibold text-navy">Music studio</h3><p className="text-xs text-muted">Publish songs here for every portal role that the Super Admin allows. Staff can play this school playlist or choose a station from the live-radio finder in their own Music dock.</p></div>
       <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={musicEnabled} onChange={(event) => onFormChange({ musicEnabled: event.target.checked })} /> Enable</label>
     </div>
     <div className="space-y-4 p-4">
@@ -394,7 +394,7 @@ export function MusicStudioCard({
         </div>
       </section>
       <section className="space-y-3 rounded-xl border border-line bg-card p-3" aria-labelledby="music-playlist-title">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><h4 id="music-playlist-title" className="font-semibold text-navy">Playlist library</h4><p className="text-xs text-muted">Mix licensed direct streams and supported provider share links. Up to 30 tracks.</p></div><div className="flex flex-wrap gap-2"><label className={btnGhost + " cursor-pointer"}>Import playlist JSON<input className="sr-only" type="file" accept="application/json,.json" onChange={(event) => { void importPlaylist(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label><button className={btnGhost} type="button" onClick={exportPlaylist}>Export playlist JSON</button></div></div>
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><h4 id="music-playlist-title" className="font-semibold text-navy">Playlist library</h4><p className="text-xs text-muted">Mix licensed direct streams and supported provider share links. Up to 30 tracks. Save the welcome-page settings to publish these songs to permitted staff.</p></div><div className="flex flex-wrap gap-2"><label className={btnGhost + " cursor-pointer"}>Import playlist JSON<input className="sr-only" type="file" accept="application/json,.json" onChange={(event) => { void importPlaylist(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label><button className={btnGhost} type="button" onClick={exportPlaylist}>Export playlist JSON</button></div></div>
         <section className="space-y-3 rounded-xl border border-line bg-navy/5 p-3" aria-labelledby="music-catalog-title">
           <div>
             <h5 id="music-catalog-title" className="font-semibold text-navy">Find music to add</h5>

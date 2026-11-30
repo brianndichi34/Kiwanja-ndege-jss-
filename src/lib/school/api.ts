@@ -519,6 +519,14 @@ async function readRoleAccess(sql: Awaited<ReturnType<typeof getSql>>) {
   return normalizeRoleAccess(rows[0]?.policy_json);
 }
 
+async function requireMusicAccess() {
+  const me = await requireActor();
+  const sql = await getSql();
+  const policy = await readRoleAccess(sql);
+  if (!canActorAccess(policy, me.role, "music", "view")) throw new Error("Music access is disabled for this role by the super admin.");
+  return me;
+}
+
 export const saveRoleAccessPolicy = createServerFn({ method: "POST" })
   .validator((input: RoleAccessPolicy) => input)
   .handler(async ({ data }) => {
@@ -2922,7 +2930,7 @@ export const searchMusicCatalog = createServerFn({ method: "GET" })
 export const searchAutomaticMusic = createServerFn({ method: "GET" })
   .validator((input: { genre?: string }) => input)
   .handler(async ({ data }): Promise<MusicCatalogResult[]> => {
-    await requireActor();
+    await requireMusicAccess();
     const genre = typeof data.genre === "string" ? data.genre.trim().slice(0, 60) : "Mixed";
     const response = await fetch(genre && genre !== "Mixed" ? internetArchiveGenreSearchUrl(genre) : internetArchiveSearchUrl("music"), { signal: AbortSignal.timeout(8_000) });
     if (!response.ok) throw new Error(`Automatic music search failed (${response.status}).`);
