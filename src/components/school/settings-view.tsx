@@ -10,6 +10,7 @@ import { DISPLAY_PALETTES } from "@/lib/school/display";
 import { addExam, addSubject, deleteSubject, addYear, changePassword, deleteStream, deleteExam, deleteYear, exportSchoolBackup, getEmailBackupSettings, getWelcomePage, getAppIconSettings, listBackupSnapshots, restoreSchoolBackup, saveAppIcon, saveInstallPromptSettings, saveAppearance, saveBands, saveEmailBackupSettings, saveExams, saveProfile, saveReportOptions, saveRoleAccessPolicy, unlockAllPublicReports, saveStream, saveSubjects, saveTermAssessments, saveTermDate, saveWelcomePage, setActivePeriod, saveMarkControl, getAdmissionNumberSettings, saveAdmissionNumberSettings, getQrFeedbackSettings, saveQrFeedbackSettings, getParentContactSettings, saveParentContactSettings } from "@/lib/school/api";
 import { DEFAULT_MUSIC_OPTIONS, formatPlaylistText, normalizeMusicOptions, parseMusicSetting, parsePlaylistText, type MusicOptions } from "@/lib/school/music";
 import { MusicStudioCard } from "@/components/school/music-studio";
+import { PlaylistManagerCard } from "@/components/school/playlist-manager";
 import { AdminAutomationCards } from "@/components/school/admin-automation-cards";
 import { SchoolLogo } from "@/components/school/logo";
 
@@ -41,6 +42,7 @@ export function SettingsView({ ws, refresh, flash, onWelcomeChange }: Gate) {
         {ws.me.role === "super_admin" ? <RestoreBackupPanel flash={flash} refresh={refresh} /> : null}
       </section> : null}
       {ws.me.role === "super_admin" ? <RoleAccessCard ws={ws} flash={flash} refresh={refresh} /> : null}
+      {ws.me.role === "super_admin" ? <PlaylistManagerCard flash={flash} /> : null}
       {(ws.me.role === "super_admin" || ws.me.isDeputy) ? <ParentContactAccessCard flash={flash} /> : null}
       {ws.me.role === "super_admin" ? <AdminAutomationCards flash={flash} /> : null}
       {ws.me.role === "super_admin" ? <EmailBackupCard flash={flash} /> : null}

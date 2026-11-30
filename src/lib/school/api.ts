@@ -2778,6 +2778,28 @@ export const saveWelcomePage = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const saveMusicPlaylist = createServerFn({ method: "POST" })
+  .validator((input: { enabled: boolean; genre: string; tracks: Array<{ title: string; genre?: string; url: string; fallbackUrl?: string; credit?: string; sourcePageUrl?: string; licenseName?: string; licenseUrl?: string }>; options?: unknown }) => input)
+  .handler(async ({ data }) => {
+    const me = await requireActor();
+    if (!isTrueSuper(me)) throw new Error("Only the super admin can manage the school playlist.");
+    if (!Array.isArray(data.tracks) || data.tracks.length > 30) throw new Error("The school playlist can contain up to 30 songs.");
+    const genre = typeof data.genre === "string" && data.genre.trim() ? data.genre.trim().slice(0, 80) : "Mixed";
+    const tracks = data.tracks.map((track) => {
+      const title = typeof track.title === "string" ? track.title.trim().slice(0, 160) : "";
+      const url = typeof track.url === "string" ? track.url.trim() : "";
+      const fallbackUrl = typeof track.fallbackUrl === "string" ? track.fallbackUrl.trim() : "";
+      if (!title || !isSupportedMusicSource(url)) throw new Error("Every playlist song needs a title and a supported HTTPS audio or provider URL.");
+      if (fallbackUrl && !isSupportedMusicSource(fallbackUrl)) throw new Error(`The backup source for “${title}” is not supported.`);
+      return { title, genre: typeof track.genre === "string" && track.genre.trim() ? track.genre.trim().slice(0, 80) : genre, url, ...(fallbackUrl ? { fallbackUrl } : {}), ...normalizeMusicAttribution(track) };
+    });
+    const options = normalizeMusicOptions(data.options);
+    const musicUrl = tracks.length ? JSON.stringify({ kind: "kiwanja-playlist", genre, tracks, options }) : "";
+    const sql = await getSql();
+    await sql`update welcome_page set music_enabled = ${Boolean(data.enabled && tracks.length)}, music_url = ${musicUrl.slice(0, 700000)}, updated_at = now() where id = 1`;
+    return { ok: true, enabled: Boolean(data.enabled && tracks.length), genre, tracks, options };
+  });
+
 async function spotifyAccessToken() {
   if (spotifyTokenCache && spotifyTokenCache.expiresAt > Date.now() + 60_000) return spotifyTokenCache.accessToken;
   const clientId = process.env.SPOTIFY_CLIENT_ID?.trim();
