@@ -45,7 +45,7 @@ export function PlaylistManagerCard({ flash }: { flash: (message: string, bad?: 
     try {
       const result = kind === "apple" ? await getKenyanTrendingMusic() : kind === "criteria" ? await getCriteriaTrendingMusic() : await getCatholicTrendingMusic();
       setChart(result.tracks); setChartName(kind === "apple" ? "Top 100 · Apple Music" : kind === "criteria" ? "Top 100 · TikTok + YouTube" : "Top 20 · Catholic TikTok + YouTube"); setChartUpdatedAt(result.updatedAt || new Date().toISOString()); setSelectedChartIds([]);
-      setChartStatus(kind === "criteria" && "youtubeConfigured" in result && !result.youtubeConfigured ? "YouTube API is not configured; this refresh used available TikTok signals and the Kenya chart fallback." : `${result.tracks.length} fresh chart songs loaded.`);
+      setChartStatus(kind === "criteria" && "youtubeConfigured" in result && !result.youtubeConfigured ? "YouTube API is not configured; this refresh used available TikTok signals and the Kenya chart fallback." : kind === "catholic" && "youtubeConfigured" in result && !result.youtubeConfigured ? "YouTube is not configured. Apple Music links are discovery links and may play only a 30-second preview unless the listener has Apple Music access; use full YouTube links for uninterrupted playback." : `${result.tracks.length} fresh chart songs loaded.`);
     } catch (error) { setChartStatus(errText(error)); } finally { setChartBusy(false); }
   }
 

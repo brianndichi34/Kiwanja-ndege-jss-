@@ -3122,7 +3122,11 @@ export const getCatholicTrendingMusic = createServerFn({ method: "GET" })
         .filter((entry) => isCatholicMusicEntry({ artistName: entry.artist, collectionName: entry.title }))
         .map((entry, index) => ({ provider: "YouTube", id: new URL(entry.youtubeUrl).searchParams.get("v") || entry.youtubeUrl, title: entry.title, artist: entry.artist, genre: "Catholic / worship", playbackUrl: entry.youtubeUrl, artworkUrl: entry.artworkUrl, sourcePageUrl: entry.youtubeUrl, credit: `${entry.artist} · live TikTok/YouTube Catholic discovery`, licenseName: "YouTube link", licenseUrl: entry.youtubeUrl, rank: index + 1, trendScore: entry.viewCount + entry.likeCount / 10, trendSignals: [`YouTube views ${entry.viewCount.toLocaleString()}`, `YouTube likes ${entry.likeCount.toLocaleString()}`, `search: ${entry.query}`] }));
     }
-    const tracks = prioritizeCatholicResults([...youtubeTracks, ...appleTracks].sort((a, b) => (b.trendScore || 0) - (a.trendScore || 0)), 20);
+    // YouTube links point to the full published video. Apple Music links are
+    // retained only as a discovery fallback because Apple may serve them as
+    // 30-second previews when the listener is not authenticated with Apple Music.
+    const sourceTracks = youtubeTracks.length >= 10 ? youtubeTracks : [...youtubeTracks, ...appleTracks];
+    const tracks = prioritizeCatholicResults(sourceTracks.sort((a, b) => (b.trendScore || 0) - (a.trendScore || 0)), 20);
     if (!tracks.length) throw new Error("No Catholic songs were found from the live discovery sources. Try refreshing again later.");
     return { tracks, updatedAt: new Date().toISOString(), sourceUrl: TIKTOK_CATHOLIC_DISCOVERY_URL, youtubeConfigured: Boolean(youtubeApiKey) };
   });
