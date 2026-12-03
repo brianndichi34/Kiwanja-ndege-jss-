@@ -52,7 +52,7 @@ export function StaffMusicDock({ url, options: rawOptions }: { url: string; opti
   const source = activeUrl ? resolveMusicSource(activeUrl, options.useProviderEmbeds) : null;
   const key = playlistKey(tracks);
   const retryLimit = options.retryOnError ? options.maxRetries : 0;
-  const staffAutoStartMusic = options.staffAutoStartMusic && !staffAutoStartDisabled;
+  const staffAutoStartMusic = options.staffAutoStartMusic && (options.staffAutoStartMusicEnforced || !staffAutoStartDisabled);
 
   useEffect(() => {
     if (!saved.autoSearch) {
@@ -368,7 +368,7 @@ export function StaffMusicDock({ url, options: rawOptions }: { url: string; opti
         </div> : null}
         <label className="flex items-center gap-2 text-xs text-muted" title={source?.kind === "embed" ? "Use the embedded provider player's own volume control." : undefined}><span>Vol</span><input aria-label="Music volume" type="range" min="0" max="1" step="0.05" value={volume} disabled={source?.kind === "embed"} onChange={(event) => setVolume(Number(event.target.value))} /></label>
         {radioMode && current ? <button className="rounded-full border border-line px-3 py-2 text-xs font-semibold" type="button" onClick={() => { setRadioMode(false); setRadioError(""); }}>Return to music</button> : null}
-        {!saved.autoSearch && tracks.length ? <button className={`rounded-full border px-3 py-2 text-xs font-semibold ${staffAutoStartMusic ? "border-good/50 bg-good/10 text-good" : "border-line text-muted"}`} type="button" aria-pressed={staffAutoStartMusic} title="Turn automatic published-music playback on or off on this device" onClick={() => { const nextDisabled = !staffAutoStartDisabled; setStaffAutoStartDisabled(nextDisabled); if (!nextDisabled) autoPlayKey.current = ""; try { window.localStorage.setItem("kiwanja-music-auto-start-disabled-v1", String(nextDisabled)); } catch { /* Optional per-device preference. */ } }}>{staffAutoStartMusic ? "Auto-play: On" : "Auto-play: Off"}</button> : null}
+        {!saved.autoSearch && tracks.length ? <button className={`rounded-full border px-3 py-2 text-xs font-semibold ${staffAutoStartMusic ? "border-good/50 bg-good/10 text-good" : "border-line text-muted"}`} type="button" disabled={options.staffAutoStartMusicEnforced} aria-pressed={staffAutoStartMusic} title={options.staffAutoStartMusicEnforced ? "The Super Admin is enforcing the global Auto-play decision" : "Turn automatic published-music playback on or off on this device"} onClick={() => { const nextDisabled = !staffAutoStartDisabled; setStaffAutoStartDisabled(nextDisabled); if (!nextDisabled) autoPlayKey.current = ""; try { window.localStorage.setItem("kiwanja-music-auto-start-disabled-v1", String(nextDisabled)); } catch { /* Optional per-device preference. */ } }}>{options.staffAutoStartMusicEnforced ? `Auto-play: ${staffAutoStartMusic ? "On (global)" : "Off (global)"}` : staffAutoStartMusic ? "Auto-play: On" : "Auto-play: Off"}</button> : null}
         <button className={`rounded-full border px-3 py-2 text-xs font-semibold ${radioOpen ? "border-navy bg-navy text-white" : "border-line"}`} type="button" onClick={() => { const opening = !radioOpen; setRadioOpen(opening); if (opening && !radioStations.length) void loadRadioStations(); }}>{radioOpen ? "Close live radio" : "Live radio"}</button>
         {tracks.length ? <button className="rounded-full border border-line px-3 py-2 text-xs font-semibold" type="button" onClick={() => setExpanded((value) => !value)}>{expanded ? "Hide queue" : "Playlist"}</button> : null}
       </div>
