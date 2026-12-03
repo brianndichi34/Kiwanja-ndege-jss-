@@ -65,10 +65,15 @@ function PortalPage() {
 
   useEffect(() => {
     refresh().catch(() => navigate({ to: "/", search: { c: undefined } }));
-    getWelcomePage().then((settings) => {
+    const loadMusic = () => getWelcomePage().then((settings) => {
       const music = parseMusicSetting(settings.musicUrl || "");
       setStaffMusic({ enabled: Boolean(settings.musicEnabled), url: settings.musicUrl || "", options: music.options });
     }).catch(() => undefined);
+    void loadMusic();
+    const interval = window.setInterval(() => { void loadMusic(); }, 30_000);
+    const handleVisibility = () => { if (document.visibilityState === "visible") void loadMusic(); };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => { window.clearInterval(interval); document.removeEventListener("visibilitychange", handleVisibility); };
   }, [refresh, navigate]);
 
   useEffect(() => {

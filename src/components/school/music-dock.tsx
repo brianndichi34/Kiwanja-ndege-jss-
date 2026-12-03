@@ -39,6 +39,7 @@ export function StaffMusicDock({ url, options: rawOptions }: { url: string; opti
   const [radioBusy, setRadioBusy] = useState(false);
   const [radioError, setRadioError] = useState("");
   const [isPlaying, setIsPlaying] = useState(false);
+  const [staffAutoStartDisabled, setStaffAutoStartDisabled] = useState(false);
   const [radioStartRequested, setRadioStartRequested] = useState(false);
   const audioElement = useRef<HTMLAudioElement | null>(null);
   const countedStations = useRef(new Set<string>());
@@ -51,6 +52,7 @@ export function StaffMusicDock({ url, options: rawOptions }: { url: string; opti
   const source = activeUrl ? resolveMusicSource(activeUrl, options.useProviderEmbeds) : null;
   const key = playlistKey(tracks);
   const retryLimit = options.retryOnError ? options.maxRetries : 0;
+  const staffAutoStartMusic = options.staffAutoStartMusic && !staffAutoStartDisabled;
 
   useEffect(() => {
     if (!saved.autoSearch) {
@@ -73,7 +75,7 @@ export function StaffMusicDock({ url, options: rawOptions }: { url: string; opti
   }, [saved.autoSearch, saved.genre]);
 
   useEffect(() => {
-    if ((!saved.autoSearch && !options.staffAutoStartMusic) || radioMode || !current || source?.kind !== "audio" || !audioElement.current) return;
+    if ((!saved.autoSearch && !staffAutoStartMusic) || radioMode || !current || source?.kind !== "audio" || !audioElement.current) return;
     const playKey = `${saved.autoSearch ? "automatic" : "published"}|${saved.genre}|${current.url}`;
     if (autoPlayKey.current === playKey) return;
     autoPlayKey.current = playKey;
@@ -85,7 +87,7 @@ export function StaffMusicDock({ url, options: rawOptions }: { url: string; opti
       setError(false);
       setAutoError("Music is ready. Tap Play once to allow automatic playback in this browser.");
     });
-  }, [saved.autoSearch, options.staffAutoStartMusic, saved.genre, radioMode, current, source?.kind]);
+  }, [saved.autoSearch, staffAutoStartMusic, saved.genre, radioMode, current, source?.kind]);
 
   useEffect(() => {
     setExpanded(options.showQueue);
@@ -95,6 +97,7 @@ export function StaffMusicDock({ url, options: rawOptions }: { url: string; opti
     try {
       const minimized = window.localStorage.getItem("kiwanja-music-dock-minimized-v1");
       const position = window.localStorage.getItem("kiwanja-music-dock-position-v1");
+      setStaffAutoStartDisabled(window.localStorage.getItem("kiwanja-music-auto-start-disabled-v1") === "true");
       if (minimized !== null) setDockMinimized(minimized === "true");
       if (position === "top" || position === "bottom") setDockPosition(position);
     } catch {
@@ -365,6 +368,7 @@ export function StaffMusicDock({ url, options: rawOptions }: { url: string; opti
         </div> : null}
         <label className="flex items-center gap-2 text-xs text-muted" title={source?.kind === "embed" ? "Use the embedded provider player's own volume control." : undefined}><span>Vol</span><input aria-label="Music volume" type="range" min="0" max="1" step="0.05" value={volume} disabled={source?.kind === "embed"} onChange={(event) => setVolume(Number(event.target.value))} /></label>
         {radioMode && current ? <button className="rounded-full border border-line px-3 py-2 text-xs font-semibold" type="button" onClick={() => { setRadioMode(false); setRadioError(""); }}>Return to music</button> : null}
+        {!saved.autoSearch && tracks.length ? <button className={`rounded-full border px-3 py-2 text-xs font-semibold ${staffAutoStartMusic ? "border-good/50 bg-good/10 text-good" : "border-line text-muted"}`} type="button" aria-pressed={staffAutoStartMusic} title="Turn automatic published-music playback on or off on this device" onClick={() => { const nextDisabled = !staffAutoStartDisabled; setStaffAutoStartDisabled(nextDisabled); if (!nextDisabled) autoPlayKey.current = ""; try { window.localStorage.setItem("kiwanja-music-auto-start-disabled-v1", String(nextDisabled)); } catch { /* Optional per-device preference. */ } }}>{staffAutoStartMusic ? "Auto-play: On" : "Auto-play: Off"}</button> : null}
         <button className={`rounded-full border px-3 py-2 text-xs font-semibold ${radioOpen ? "border-navy bg-navy text-white" : "border-line"}`} type="button" onClick={() => { const opening = !radioOpen; setRadioOpen(opening); if (opening && !radioStations.length) void loadRadioStations(); }}>{radioOpen ? "Close live radio" : "Live radio"}</button>
         {tracks.length ? <button className="rounded-full border border-line px-3 py-2 text-xs font-semibold" type="button" onClick={() => setExpanded((value) => !value)}>{expanded ? "Hide queue" : "Playlist"}</button> : null}
       </div>
