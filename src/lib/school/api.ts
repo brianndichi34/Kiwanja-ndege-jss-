@@ -3144,6 +3144,20 @@ export const getWelcomePage = createServerFn({ method: "GET" }).handler(async ()
   return { ...row, logoData: sharedLogoData, musicEnabled: canReadMusic && row.musicEnabled, musicUrl: canReadMusic ? row.musicUrl : "", installPromptEnabled: row.installPromptEnabled ?? true, installPromptForSuperAdmin: row.installPromptForSuperAdmin ?? true, viewerIsSuperAdmin: actor?.role === "super_admin", appearance: safeAppearance(parsed), display: normalizeWelcomeDisplay(display) };
 });
 
+/** Staff music is deliberately POST-backed so a newly published playlist cannot be served from a cached GET response. */
+export const getStaffMusic = createServerFn({ method: "POST" })
+  .validator((input: { refresh?: number }) => input)
+  .handler(async () => {
+    const actor = await readActor();
+    if (!actor) return { enabled: false, url: "" };
+    const sql = await getSql();
+    const roleAccess = await readRoleAccess(sql);
+    if (!canActorAccess(roleAccess, actor.role, "music", "view")) return { enabled: false, url: "" };
+    const rows = await sql<{ musicEnabled: boolean; musicUrl: string }>`select music_enabled as "musicEnabled", music_url as "musicUrl" from welcome_page where id = 1`;
+    const row = rows[0];
+    return { enabled: Boolean(row?.musicEnabled), url: row?.musicUrl || "" };
+  });
+
 function timeMinutes(value: string) {
   const match = /^(\d{2}):(\d{2})$/.exec(value);
   if (!match) return Number.NaN;

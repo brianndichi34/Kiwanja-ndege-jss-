@@ -16,7 +16,7 @@ import { TimetableView } from "@/components/school/timetable-view";
 import { SchoolServicesView } from "@/components/school/school-services-view";
 import { ParentFeedbackView } from "@/components/school/parent-feedback-view";
 import { StaffMusicDock } from "@/components/school/music-dock";
-import { getWorkspace, getWelcomePage, logout } from "@/lib/school/api";
+import { getStaffMusic, getWorkspace, logout } from "@/lib/school/api";
 import { visibleViews, type Workspace } from "@/lib/school/model";
 import { parseMusicSetting, type MusicOptions } from "@/lib/school/music";
 import { canActorAccess } from "@/lib/school/role-access";
@@ -65,9 +65,9 @@ function PortalPage() {
 
   useEffect(() => {
     refresh().catch(() => navigate({ to: "/", search: { c: undefined } }));
-    const loadMusic = () => getWelcomePage().then((settings) => {
-      const music = parseMusicSetting(settings.musicUrl || "");
-      setStaffMusic({ enabled: Boolean(settings.musicEnabled), url: settings.musicUrl || "", options: music.options });
+    const loadMusic = () => getStaffMusic({ data: { refresh: Date.now() } }).then((settings) => {
+      const music = parseMusicSetting(settings.url || "");
+      setStaffMusic({ enabled: Boolean(settings.enabled), url: settings.url || "", options: music.options });
     }).catch(() => undefined);
     void loadMusic();
     const interval = window.setInterval(() => { void loadMusic(); }, 30_000);
