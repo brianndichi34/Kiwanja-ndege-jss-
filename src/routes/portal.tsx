@@ -16,7 +16,7 @@ import { TimetableView } from "@/components/school/timetable-view";
 import { SchoolServicesView } from "@/components/school/school-services-view";
 import { ParentFeedbackView } from "@/components/school/parent-feedback-view";
 import { StaffMusicDock } from "@/components/school/music-dock";
-import { getStaffMusic, getWorkspace, logout } from "@/lib/school/api";
+import { getStaffMusic, getWelcomePage, getWorkspace, logout } from "@/lib/school/api";
 import { visibleViews, type Workspace } from "@/lib/school/model";
 import { parseMusicSetting, type MusicOptions } from "@/lib/school/music";
 import { canActorAccess } from "@/lib/school/role-access";
@@ -65,10 +65,14 @@ function PortalPage() {
 
   useEffect(() => {
     refresh().catch(() => navigate({ to: "/", search: { c: undefined } }));
+    const applyMusic = (enabled: boolean, url: string) => {
+      const music = parseMusicSetting(url || "");
+      setStaffMusic({ enabled, url: url || "", options: music.options });
+    };
     const loadMusic = () => getStaffMusic({ data: { refresh: Date.now() } }).then((settings) => {
-      const music = parseMusicSetting(settings.url || "");
-      setStaffMusic({ enabled: Boolean(settings.enabled), url: settings.url || "", options: music.options });
-    }).catch(() => undefined);
+      if (settings.url) applyMusic(Boolean(settings.enabled), settings.url);
+      else return getWelcomePage().then((fallback) => applyMusic(Boolean(fallback.musicEnabled), fallback.musicUrl || ""));
+    }).catch(() => getWelcomePage().then((fallback) => applyMusic(Boolean(fallback.musicEnabled), fallback.musicUrl || "")).catch(() => undefined));
     void loadMusic();
     const interval = window.setInterval(() => { void loadMusic(); }, 30_000);
     const handleVisibility = () => { if (document.visibilityState === "visible") void loadMusic(); };
