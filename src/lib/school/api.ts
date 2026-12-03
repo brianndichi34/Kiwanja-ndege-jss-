@@ -12,7 +12,7 @@ import { internetArchiveGenreSearchUrl, internetArchiveSearchUrl, normalizeInter
 import { normalizeYouTubeSearchResults, youtubeSearchUrl } from "@/lib/school/music-catalogs/youtube";
 import { KENYA_TOP_SONGS_URL, normalizeAppleKenyaChart } from "@/lib/school/music-catalogs/apple";
 import { applyYouTubeVideoStatistics, buildCriteriaTrendingChart, extractTikTokTrendSignals, normalizeYouTubeTrendingResults, TIKTOK_TRENDING_DISCOVERY_URLS, TRENDING_QUERIES, youtubeTrendingSearchUrl, youtubeVideoStatsUrl } from "@/lib/school/music-catalogs/trending";
-import { catholicSearchUrl, extractTikTokCatholicSignal, extractTikTokCatholicSongQueries, normalizeCatholicSearchResults, prioritizeCatholicResults, TIKTOK_CATHOLIC_DISCOVERY_URL, type TikTokCatholicSignal } from "@/lib/school/music-catalogs/catholic";
+import { catholicSearchUrl, extractTikTokCatholicSignal, extractTikTokCatholicSongQueries, isCatholicMusicEntry, normalizeCatholicSearchResults, prioritizeCatholicResults, TIKTOK_CATHOLIC_DISCOVERY_URL, type TikTokCatholicSignal } from "@/lib/school/music-catalogs/catholic";
 import type { MusicCatalogProvider, MusicCatalogResult } from "@/lib/school/music-catalogs/types";
 import { canActorAccess, normalizeRoleAccess, type RoleAccessPolicy } from "@/lib/school/role-access";
 import { DEFAULT_ADMISSION_NUMBER_SETTINGS, normalizeAdmissionNumberSettings, validateAdmissionNumberSettings, type AdmissionNumberSettings } from "@/lib/school/admission-number";
@@ -3098,9 +3098,33 @@ export const getCatholicTrendingMusic = createServerFn({ method: "GET" })
         return null;
       }
     }));
-    const tracks = prioritizeCatholicResults(normalizeCatholicSearchResults(payloads, 100), 20);
+    const appleTracks = normalizeCatholicSearchResults(payloads, 100);
+    const youtubeApiKey = process.env.YOUTUBE_API_KEY?.trim();
+    let youtubeTracks: MusicCatalogResult[] = [];
+    if (youtubeApiKey) {
+      const youtubeQueries = [...queries.slice(0, 12).map(([query]) => `${query} Catholic choir`), "St Kizito Makuburi Catholic choir", "St Joseph Cathedral Dar es Salaam Catholic choir"];
+      const youtubePayloads = await Promise.all(youtubeQueries.map(async (query) => {
+        try {
+          const response = await fetch(youtubeTrendingSearchUrl(query, youtubeApiKey), { signal: AbortSignal.timeout(8_000) });
+          return response.ok ? { query, payload: await response.json() } : null;
+        } catch { return null; }
+      }));
+      const entries = youtubePayloads.flatMap((item) => item ? normalizeYouTubeTrendingResults(item.payload, item.query) : []);
+      const videoIds = [...new Set(entries.map((entry) => new URL(entry.youtubeUrl).searchParams.get("v")).filter((id): id is string => Boolean(id)))];
+      let statsPayload: unknown = null;
+      if (videoIds.length) {
+        try {
+          const response = await fetch(youtubeVideoStatsUrl(videoIds, youtubeApiKey), { signal: AbortSignal.timeout(8_000) });
+          if (response.ok) statsPayload = await response.json();
+        } catch { /* search-ranked results remain usable */ }
+      }
+      youtubeTracks = applyYouTubeVideoStatistics(entries, statsPayload)
+        .filter((entry) => isCatholicMusicEntry({ artistName: entry.artist, collectionName: entry.title }))
+        .map((entry, index) => ({ provider: "YouTube", id: new URL(entry.youtubeUrl).searchParams.get("v") || entry.youtubeUrl, title: entry.title, artist: entry.artist, genre: "Catholic / worship", playbackUrl: entry.youtubeUrl, artworkUrl: entry.artworkUrl, sourcePageUrl: entry.youtubeUrl, credit: `${entry.artist} · live TikTok/YouTube Catholic discovery`, licenseName: "YouTube link", licenseUrl: entry.youtubeUrl, rank: index + 1, trendScore: entry.viewCount + entry.likeCount / 10, trendSignals: [`YouTube views ${entry.viewCount.toLocaleString()}`, `YouTube likes ${entry.likeCount.toLocaleString()}`, `search: ${entry.query}`] }));
+    }
+    const tracks = prioritizeCatholicResults([...youtubeTracks, ...appleTracks].sort((a, b) => (b.trendScore || 0) - (a.trendScore || 0)), 20);
     if (!tracks.length) throw new Error("No Catholic songs were found from the live discovery sources. Try refreshing again later.");
-    return { tracks, updatedAt: new Date().toISOString(), sourceUrl: TIKTOK_CATHOLIC_DISCOVERY_URL };
+    return { tracks, updatedAt: new Date().toISOString(), sourceUrl: TIKTOK_CATHOLIC_DISCOVERY_URL, youtubeConfigured: Boolean(youtubeApiKey) };
   });
 
 export const getWelcomePage = createServerFn({ method: "GET" }).handler(async () => {
