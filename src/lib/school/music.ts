@@ -25,6 +25,8 @@ export type MusicOptions = {
   preload: "none" | "metadata" | "auto";
   maxRetries: number;
   retryDelayMs: number;
+  staffAutoStartMusic: boolean;
+  staffAutoStartRadio: boolean;
 };
 
 export const DEFAULT_MUSIC_OPTIONS: MusicOptions = {
@@ -43,6 +45,8 @@ export const DEFAULT_MUSIC_OPTIONS: MusicOptions = {
   preload: "metadata",
   maxRetries: 1,
   retryDelayMs: 900,
+  staffAutoStartMusic: false,
+  staffAutoStartRadio: false,
 };
 
 export type MusicSource =
@@ -93,6 +97,8 @@ export function normalizeMusicOptions(input: unknown): MusicOptions {
     preload,
     maxRetries: Math.round(clamp(source.maxRetries, 0, 3, DEFAULT_MUSIC_OPTIONS.maxRetries)),
     retryDelayMs: Math.round(clamp(source.retryDelayMs, 0, 5_000, DEFAULT_MUSIC_OPTIONS.retryDelayMs)),
+    staffAutoStartMusic: typeof source.staffAutoStartMusic === "boolean" ? source.staffAutoStartMusic : DEFAULT_MUSIC_OPTIONS.staffAutoStartMusic,
+    staffAutoStartRadio: typeof source.staffAutoStartRadio === "boolean" ? source.staffAutoStartRadio : DEFAULT_MUSIC_OPTIONS.staffAutoStartRadio,
   };
 }
 

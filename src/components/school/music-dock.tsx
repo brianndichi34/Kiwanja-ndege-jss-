@@ -73,8 +73,8 @@ export function StaffMusicDock({ url, options: rawOptions }: { url: string; opti
   }, [saved.autoSearch, saved.genre]);
 
   useEffect(() => {
-    if (!saved.autoSearch || radioMode || !current || source?.kind !== "audio" || !audioElement.current) return;
-    const playKey = `${saved.genre}|${current.url}`;
+    if ((!saved.autoSearch && !options.staffAutoStartMusic) || radioMode || !current || source?.kind !== "audio" || !audioElement.current) return;
+    const playKey = `${saved.autoSearch ? "automatic" : "published"}|${saved.genre}|${current.url}`;
     if (autoPlayKey.current === playKey) return;
     autoPlayKey.current = playKey;
     const player = audioElement.current;
@@ -85,7 +85,7 @@ export function StaffMusicDock({ url, options: rawOptions }: { url: string; opti
       setError(false);
       setAutoError("Music is ready. Tap Play once to allow automatic playback in this browser.");
     });
-  }, [saved.autoSearch, saved.genre, radioMode, current, source?.kind]);
+  }, [saved.autoSearch, options.staffAutoStartMusic, saved.genre, radioMode, current, source?.kind]);
 
   useEffect(() => {
     setExpanded(options.showQueue);
@@ -101,6 +101,21 @@ export function StaffMusicDock({ url, options: rawOptions }: { url: string; opti
       // The player remains usable when browser storage is disabled.
     }
   }, []);
+
+  useEffect(() => {
+    if (!options.staffAutoStartRadio || typeof window === "undefined") return;
+    try {
+      const raw = window.localStorage.getItem("kiwanja-last-radio-station-v1");
+      if (!raw) return;
+      const station = JSON.parse(raw) as Partial<RadioStation>;
+      if (!station.stationuuid || !station.name || !station.streamUrl?.startsWith("https://")) return;
+      setRadioStation(station as RadioStation);
+      setRadioMode(true);
+      setRadioStartRequested(true);
+    } catch {
+      // A malformed or unavailable browser preference must not block the music dock.
+    }
+  }, [options.staffAutoStartRadio]);
 
   useEffect(() => {
     function minimizeOnEscape(event: KeyboardEvent) {
@@ -263,6 +278,7 @@ export function StaffMusicDock({ url, options: rawOptions }: { url: string; opti
     setError(false);
     setRadioError("");
     setRetry(0);
+    try { window.localStorage.setItem("kiwanja-last-radio-station-v1", JSON.stringify(station)); } catch { /* Optional per-device preference. */ }
   }
 
   async function toggleNativePlayback() {
