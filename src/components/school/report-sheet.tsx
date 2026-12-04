@@ -56,6 +56,7 @@ export function ReportSheet({
         <p className="mx-auto w-fit border px-4 py-1 text-center text-xs font-semibold tracking-wide text-navy sm:text-sm" style={{ borderColor: termColor, boxShadow: `inset 0 -2px 0 ${termColor}` }}>
           {heading}
         </p>
+        <p className="mt-1 text-center text-xs font-bold uppercase tracking-wide text-muted">{profile.termName} · {profile.academicYear}</p>
         <div className="mt-3 grid grid-cols-1 items-start gap-3 sm:grid-cols-[7rem_minmax(0,1fr)]">
           {profile.showQr ? (
             <div className="w-28 shrink-0 border border-line bg-white p-1 text-center">
@@ -189,9 +190,11 @@ function MiniChart({ subjects, exams, row }: { subjects: Subject[]; exams: Exam[
           const colors = ["bg-info", "bg-brass", "bg-muted"];
           return (
             <div key={subject.id} className="flex h-full flex-1 items-end gap-px">
-              {bars.map((score, index) => (
-                <span key={index} className={`${colors[index]} w-full`} style={{ height: `${Math.max(2, score ?? 0)}%` }} />
-              ))}
+              {bars.map((score, index) => {
+                const height = Math.max(2, Math.min(100, score ?? 0));
+                const label = score == null ? "" : Number.isInteger(score) ? String(score) : String(Number(score.toFixed(1)));
+                return <span key={index} className={`${colors[index]} relative flex w-full items-end justify-center`} style={{ height: `${height}%` }} title={`${subject.name}: ${label || "No mark"}`}><span className="absolute -top-2 whitespace-nowrap text-[6px] font-semibold leading-none text-ink">{label}</span></span>;
+              })}
             </div>
           );
         })}
