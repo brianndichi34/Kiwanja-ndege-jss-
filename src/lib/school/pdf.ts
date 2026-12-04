@@ -17,6 +17,7 @@ type DrawInput = {
   title?: string;
   publicLink?: string;
   includePublicLink?: boolean;
+  includeAllExams?: boolean;
   extras?: ReportExtras;
 };
 
@@ -69,7 +70,7 @@ function paintLogo(doc: import("jspdf").jsPDF, logo: string, x: number, y: numbe
 function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   const { profile, grade, stream, subjects, row, qr, logo } = input;
   const includePublicLink = input.includePublicLink ?? profile.showQr;
-  const exams = input.exams.slice(0, Math.max(1, Math.min(profile.reportExamCount || 2, input.exams.length)));
+  const exams = input.includeAllExams ? input.exams : input.exams.slice(0, Math.max(1, Math.min(profile.reportExamCount || 2, input.exams.length)));
   const navy: [number, number, number] = [14, 42, 74];
   const info: [number, number, number] = [29, 78, 137];
   const brass: [number, number, number] = [154, 116, 48];

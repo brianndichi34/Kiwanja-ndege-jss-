@@ -116,6 +116,7 @@ export function ReportsView({ ws, flash, refresh }: Gate) {
           closingDate: isCurrentTerm ? period.calendar?.closingDate ?? "" : "",
           openingDate: isCurrentTerm ? period.calendar?.openingDate ?? "" : "",
           title: isCurrentTerm ? period.calendar?.reportTitle : downloadScope === "year" ? "WHOLE YEAR REPORT" : "SELECTED TERMS REPORT",
+          includeAllExams: !isCurrentTerm,
           extras: isCurrentTerm
             ? extrasFor(ws, row.learner, period.yearId, period.termId, subjects, exams)
             : (() => {
