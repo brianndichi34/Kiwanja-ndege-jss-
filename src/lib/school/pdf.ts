@@ -38,21 +38,54 @@ function tone(level: string | null): [number, number, number] {
 
 export async function downloadReportPdf(fileName: string, pages: DrawInput[], orientation: "landscape" | "portrait" = "landscape") {
   const { jsPDF } = await import("jspdf");
-  const doc = new jsPDF({ orientation, unit: "mm", format: "a4" });
+  const doc = new jsPDF({ orientation, unit: "mm", format: "a4", compress: true, putOnlyUsedFonts: true });
+  const compactLogo = await compactReportLogo(pages[0]?.logo || "");
   pages.forEach((page, index) => {
     if (index) doc.addPage();
+    const compactPage = compactLogo ? { ...page, logo: compactLogo } : page;
     if (orientation === "portrait") {
       const scaleX = doc.internal.pageSize.getWidth() / 297;
       const internal = doc.internal as typeof doc.internal & { write: (value: string) => void };
       internal.write("q");
       internal.write(`${scaleX} 0 0 1 0 0 cm`);
-      drawReport(doc, page);
+      drawReport(doc, compactPage);
       internal.write("Q");
     } else {
-      drawReport(doc, page);
+      drawReport(doc, compactPage);
     }
   });
   doc.save(fileName);
+}
+
+/**
+ * Report logos are displayed at roughly 30 mm, so very large uploaded PNGs
+ * add storage without adding visible detail. Keep a generous 700 px source
+ * and high JPEG quality; fall back to the original when canvas conversion is
+ * unavailable (for example in a non-browser test environment).
+ */
+async function compactReportLogo(source: string) {
+  if (!source || source.length < 120000 || typeof Image === "undefined" || typeof document === "undefined") return source;
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const value = new Image();
+      value.onload = () => resolve(value);
+      value.onerror = reject;
+      value.src = source;
+    });
+    const scale = Math.min(1, 700 / Math.max(image.naturalWidth || image.width, image.naturalHeight || image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round((image.naturalWidth || image.width) * scale));
+    canvas.height = Math.max(1, Math.round((image.naturalHeight || image.height) * scale));
+    const context = canvas.getContext("2d");
+    if (!context) return source;
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const compact = canvas.toDataURL("image/jpeg", 0.9);
+    return compact.length < source.length ? compact : source;
+  } catch {
+    return source;
+  }
 }
 
 function paintLogo(doc: import("jspdf").jsPDF, logo: string, x: number, y: number, w: number, h: number) {
