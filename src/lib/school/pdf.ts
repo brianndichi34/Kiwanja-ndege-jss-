@@ -268,8 +268,24 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   exams.forEach((exam, index) => {
     const position = row.streamByExam[exam.id];
     const positionLabel = position ? `${position.position ?? "—"}/${position.outOf}` : "—";
-    doc.text(`CAT ${index + 1} TOTAL: ${row.totals[exam.id] ?? 0}   POSITION: ${positionLabel}`, 78, foot + 5 + index * 3.4);
+    const y = foot + 5 + index * 3.4;
+    let x = 78;
+    doc.setFont("helvetica", "normal");
+    const totalLabel = `CAT ${index + 1} TOTAL:`;
+    doc.text(totalLabel, x, y);
+    x += doc.getTextWidth(totalLabel) + 1;
+    doc.setFont("helvetica", "bold");
+    const total = String(row.totals[exam.id] ?? 0);
+    doc.text(total, x, y);
+    x += doc.getTextWidth(total) + 3;
+    doc.setFont("helvetica", "normal");
+    const positionLabelText = "POSITION:";
+    doc.text(positionLabelText, x, y);
+    x += doc.getTextWidth(positionLabelText) + 1;
+    doc.setFont("helvetica", "bold");
+    doc.text(positionLabel, x, y);
   });
+  doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   const summaryY = foot + 5 + exams.length * 3.4 + 1;
   doc.text(`AVERAGE TOTAL: ${fmt(row.avgTotal)}   MEAN: ${fmt(row.avgMean)}`, 78, summaryY);
