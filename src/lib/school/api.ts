@@ -1879,10 +1879,24 @@ export const submitQrParentFeedback = createServerFn({ method: "POST" })
     const recent = await sql<{ n: number }>`select count(*)::int as n from qr_parent_feedback where learner_id=${learner.id} and created_at > now() - interval '1 hour'`;
     if (Number(recent[0]?.n ?? 0) >= 8) throw new Error("Please wait before sending another message for this report.");
     let teacherId: string | null = null;
-    if (data.teacherUserId && settings.allow_teacher_selection && ["teacher", "class_teacher"].includes(settings.recipient_scope)) {
-      const valid = await sql<{ id: string }>`select u.id from users u join assignments a on a.user_id=u.id where u.id=${data.teacherUserId} and u.active=true and u.role in ('teacher','admin','super_admin') and a.stream_id=${learner.streamId} and a.kind in ('class_teacher','subject_teacher','hod')`;
-      if (!valid[0]) throw new Error("That teacher is not assigned to this class.");
-      teacherId = valid[0].id;
+    if (["teacher", "class_teacher"].includes(settings.recipient_scope)) {
+      const assigned = await sql<{ id: string; role: string; kind: string }>`
+        select u.id, u.role, a.kind
+        from users u join assignments a on a.user_id=u.id
+        where u.active=true and u.role='teacher' and a.stream_id=${learner.streamId}
+          and a.kind in ('class_teacher','subject_teacher','hod')
+        order by case when a.kind='class_teacher' then 0 when a.kind='hod' then 1 else 2 end, u.full_name`;
+      if (data.teacherUserId && settings.allow_teacher_selection) {
+        const valid = assigned.find((person) => person.id === data.teacherUserId);
+        if (!valid) throw new Error("That teacher is not assigned to this class.");
+        teacherId = valid.id;
+      } else if (settings.recipient_scope === "teacher") {
+        // Assigned-teacher routing must never create an orphaned message. If the
+        // parent leaves the selector unchanged, route to the class teacher first,
+        // then to the first assigned teacher as a safe fallback.
+        teacherId = assigned[0]?.id ?? null;
+        if (!teacherId) throw new Error("No active teacher is assigned to this learner's class yet.");
+      }
     }
     await sql`insert into qr_parent_feedback(id, learner_id, learner_name, grade_name, stream_name, parent_name, parent_email, teacher_user_id, recipient_scope, message) values(${newId("qrf")}, ${learner.id}, ${learner.fullName}, ${learner.gradeName}, ${learner.streamName}, ${parentName}, ${email}, ${teacherId}, ${settings.recipient_scope}, ${message})`;
     return { ok: true, autoReplySent: false };
@@ -2030,7 +2044,7 @@ export const getPublicReport = createServerFn({ method: "POST" })
     }
     const extras: ReportExtras = { initials, previousMean, termNote: notes[0] ?? null, customRemarks };
     const feedbackSettings = (await sql<{ recipientScope: "teacher" | "class_teacher" | "admin" | "super_admin"; allowTeacherSelection: boolean; autoreplyEnabled: boolean }>`select recipient_scope as "recipientScope", allow_teacher_selection as "allowTeacherSelection", autoreply_enabled as "autoreplyEnabled" from qr_feedback_settings where id=1`)[0] ?? { recipientScope: "class_teacher" as const, allowTeacherSelection: true, autoreplyEnabled: false };
-    const feedbackTeachers = feedbackSettings.allowTeacherSelection ? await sql<{ id: string; fullName: string; subjectName: string }>`select distinct u.id, u.full_name as "fullName", coalesce(sb.name, 'Class teacher') as "subjectName" from assignments a join users u on u.id=a.user_id and u.active=true left join subjects sb on sb.id=a.subject_id where a.stream_id=${reportStreamId} and a.kind in ('class_teacher','subject_teacher','hod') order by u.full_name` : [];
+    const feedbackTeachers = feedbackSettings.allowTeacherSelection ? await sql<{ id: string; fullName: string; subjectName: string }>`select distinct u.id, u.full_name as "fullName", coalesce(sb.name, 'Class teacher') as "subjectName" from assignments a join users u on u.id=a.user_id and u.active=true and u.role='teacher' left join subjects sb on sb.id=a.subject_id where a.stream_id=${reportStreamId} and a.kind in ('class_teacher','subject_teacher','hod') order by u.full_name` : [];
     const library = await sql<{ id: string; bookTitle: string; referenceNo: string; subjectId: string; subjectName: string; dateBorrowed: string; dueDate: string | null; dateReturned: string | null; status: string; notes: string }>`select b.id, b.book_title as "bookTitle", b.reference_no as "referenceNo", b.subject_id as "subjectId", s.name as "subjectName", b.date_borrowed::text as "dateBorrowed", b.due_date::text as "dueDate", b.date_returned::text as "dateReturned", b.status, b.notes from library_loans b join subjects s on s.id=b.subject_id where b.learner_id=${learner.id} and b.year_id=${selectedYearId} and b.term_id=${selectedTermId} order by b.status, b.date_borrowed desc`;
     return { profile, grade: grades[0], stream, subjects: book.subjects, exams: book.exams, bands: book.bands, row, extras, library, reportPeriods: { years, terms }, feedbackSettings, feedbackTeachers };
   });
