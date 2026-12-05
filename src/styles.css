@@ -235,6 +235,8 @@ html[data-portal-accent-motion="off"] .portal-animated-background::before, html[
 .welcome-animation-pulse { animation: welcome-color-breathe 5s ease-in-out infinite alternate; }
 .welcome-animation-rainbow { animation: welcome-rainbow-rotate var(--welcome-rainbow-duration, 12s) linear infinite; background-image: linear-gradient(125deg, #ff1744 0%, #ff8f00 16%, #ffe600 32%, #20d66b 48%, #00b8ff 64%, #7048ff 82%, #e83e8c 100%) !important; background-size: 320% 320% !important; }
 .welcome-designer-auto { animation: kiwanja-gradient 8s ease-in-out infinite, welcome-color-breathe 12s ease-in-out infinite alternate; filter: saturate(1.08); }
+.welcome-background-automatic { animation-duration: 60s, 75s; transition: background-color 18s ease-in-out; }
+.welcome-designer-auto { animation-duration: 60s, 75s; transition: background-color 18s ease-in-out; }
 
 
 /* Premium KNJ loading introduction: isolated from the existing welcome/login page. */

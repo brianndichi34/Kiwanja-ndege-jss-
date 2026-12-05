@@ -62,7 +62,8 @@ function LoginPage() {
 
   useEffect(() => {
     if (!welcome || welcome.backgroundEnabled === false || welcome.backgroundMode !== "automatic") return;
-    const timer = window.setInterval(() => setBackgroundColourTick((tick) => tick + 1), 4000);
+    // Keep each palette visible long enough for the change to feel ambient rather than abrupt.
+    const timer = window.setInterval(() => setBackgroundColourTick((tick) => tick + 1), 20000);
     return () => window.clearInterval(timer);
   }, [welcome?.backgroundMode, welcome?.backgroundEnabled]);
 
@@ -148,11 +149,13 @@ function LoginPage() {
   const rainbowGradient = `linear-gradient(${welcomeDisplay.gradientAngle}deg, #ff1744 0%, #ff8f00 16%, #ffe600 32%, #20d66b 48%, #00b8ff 64%, #7048ff 82%, #e83e8c 100%)`;
   const backgroundIndex = welcome?.backgroundMode === "automatic" ? backgroundColourTick % backgroundPalettes.length : welcome?.backgroundMode === "random" ? Math.abs((welcome?.title || "Kiwanja").length * 17) % backgroundPalettes.length : 0;
   const selectedBackground = welcome?.backgroundMode === "specific" || !welcome?.backgroundMode ? [welcome?.backgroundStart || "#0e2a4a", welcome?.backgroundEnd || "#245b82"] : welcome?.backgroundMode === "rainbow" ? ["#ff1744", "#7048ff"] : backgroundPalettes[backgroundIndex];
-  const welcomeBackgroundImage = welcome?.backgroundEnabled === false ? "none" : `${`linear-gradient(${welcomeDisplay.gradientAngle}deg, ${hexToRgba(welcomeDisplay.accentAltColor, 0.18)}, transparent 70%)`}, ${welcome?.backgroundMode === "rainbow" ? rainbowGradient : `linear-gradient(${welcomeDisplay.gradientAngle}deg, ${selectedBackground[0]}, ${selectedBackground[1]})`}`;
+  const welcomeBackgroundImage = welcome?.backgroundEnabled === false ? "none" : welcome?.backgroundMode === "automatic"
+    ? `linear-gradient(${welcomeDisplay.gradientAngle}deg, ${hexToRgba(welcomeDisplay.accentAltColor, 0.18)}, transparent 70%)`
+    : `${`linear-gradient(${welcomeDisplay.gradientAngle}deg, ${hexToRgba(welcomeDisplay.accentAltColor, 0.18)}, transparent 70%)`}, ${welcome?.backgroundMode === "rainbow" ? rainbowGradient : `linear-gradient(${welcomeDisplay.gradientAngle}deg, ${selectedBackground[0]}, ${selectedBackground[1]})`}`;
   const contentWidth = welcomeDisplay.contentWidth === "narrow" ? "28rem" : welcomeDisplay.contentWidth === "wide" ? "48rem" : "36rem";
   return (
     <main className="welcome-shell grid min-h-screen lg:grid-cols-[1.1fr_0.9fr]" style={{ "--welcome-start": welcome?.backgroundStart || "#0e2a4a", "--welcome-end": welcome?.backgroundEnd || "#245b82", "--welcome-title-size": `${welcome?.titleSize || 48}px`, fontFamily: welcome?.fontFamily || "serif" } as React.CSSProperties}>
-      <section className={`welcome-hero relative flex flex-col justify-between px-6 py-8 text-paper sm:px-12 ${welcome?.animated === false || welcome?.animationStyle === "none" ? "welcome-static" : `welcome-animated welcome-animation-${welcome?.animationStyle || "aurora"} ${welcome?.backgroundMode === "rainbow" ? "welcome-animation-rainbow" : ""}`}`} style={{ backgroundColor: selectedBackground[0], backgroundImage: welcomeBackgroundImage, "--welcome-rainbow-duration": `${welcome?.rainbowSpeed || 12}s` } as React.CSSProperties}>
+      <section className={`welcome-hero relative flex flex-col justify-between px-6 py-8 text-paper sm:px-12 ${welcome?.animated === false || welcome?.animationStyle === "none" ? "welcome-static" : `welcome-animated welcome-animation-${welcome?.animationStyle || "aurora"} ${welcome?.backgroundMode === "automatic" ? "welcome-background-automatic" : ""} ${welcome?.backgroundMode === "rainbow" ? "welcome-animation-rainbow" : ""}`}`} style={{ backgroundColor: selectedBackground[0], backgroundImage: welcomeBackgroundImage, "--welcome-rainbow-duration": `${welcome?.rainbowSpeed || 12}s` } as React.CSSProperties}>
         <div className={`welcome-ribbon-field ${welcomeDisplay.showRibbons ? "" : "hidden"}`} aria-hidden="true"><span className="welcome-ribbon welcome-ribbon-one" /><span className="welcome-ribbon welcome-ribbon-two" /><span className="welcome-ribbon welcome-ribbon-three" /><span className="welcome-ribbon welcome-ribbon-four" /><span className="welcome-ribbon-orb welcome-ribbon-orb-one" /><span className="welcome-ribbon-orb welcome-ribbon-orb-two" /></div>
         <div className="relative z-10 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
