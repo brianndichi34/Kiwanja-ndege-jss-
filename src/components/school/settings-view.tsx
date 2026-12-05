@@ -742,6 +742,7 @@ function PasswordCard({ flash }: { flash: Gate["flash"] }) {
 
 function ProfileCard({ profile, flash, refresh }: { profile: Profile; flash: Gate["flash"]; refresh: () => Promise<void> }) {
   const [form, setForm] = useState(profile);
+  const [logoName, setLogoName] = useState("");
   const fields: Array<["name" | "poBox" | "motto" | "headTeacher" | "dos" | "location" | "contact" | "email" | "academicYear" | "termName" | "reportTitle" | "closingDate" | "resumptionDate" | "catNote" | "publicBaseUrl", string]> = [
     ["name", "School name"], ["poBox", "P.O. Box"], ["motto", "Motto"], ["headTeacher", "Head teacher"],
     ["dos", "DOS"], ["location", "Location"], ["contact", "Contact"], ["email", "School email"],
@@ -757,18 +758,31 @@ function ProfileCard({ profile, flash, refresh }: { profile: Profile; flash: Gat
     }}>
       <h2 className="font-serif text-xl text-navy">Report card and school details</h2>
       <p className="text-sm text-muted">What you save here is what prints between the two logos, and what a scanned QR code opens. Leave the public address blank to use this website.</p>
-      <div className="flex items-center gap-3">
-        <img src={form.logoData || "/logo.png"} alt="" className="size-16 rounded-full bg-white object-contain" />
-        <label className="text-sm">Replace logo
-          <input className="mt-1 block text-sm" type="file" accept="image/png,image/jpeg" onChange={(event) => {
+      <div className="flex flex-wrap items-center gap-4 rounded-lg border border-sky-200 bg-sky-50 p-3">
+        <img src={form.logoData || "/logo.png"} alt="Report card logo preview" className="size-20 rounded-lg border border-sky-200 bg-white object-contain p-1 shadow-sm" />
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-navy">Report card logo</p>
+          <p className="text-xs text-muted">Choose any common image logo. Large images are optimized automatically while keeping the report display clear.</p>
+          <input id="report-card-logo-upload" className="sr-only" type="file" accept="image/*" onChange={async (event) => {
             const file = event.target.files?.[0];
+            event.currentTarget.value = "";
             if (!file) return;
-            if (file.size > 250000) { flash("Use a logo under 250KB.", true); return; }
-            const reader = new FileReader();
-            reader.onload = () => setForm({ ...form, logoData: String(reader.result) });
-            reader.readAsDataURL(file);
+            if (!file.type.startsWith("image/")) { flash("Choose an image file for the report card logo.", true); return; }
+            try {
+              const raw = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result || ""));
+                reader.onerror = () => reject(reader.error || new Error("Unable to read that image."));
+                reader.readAsDataURL(file);
+              });
+              const compact = await compactReportLogo(raw);
+              setForm((current) => ({ ...current, logoData: compact }));
+              setLogoName(file.name);
+            } catch (error) { flash(errText(error), true); }
           }} />
-        </label>
+          <label htmlFor="report-card-logo-upload" className={`${btnClass} inline-flex cursor-pointer items-center gap-2 bg-info hover:bg-navy`}><span aria-hidden="true">▣</span> Choose photo</label>
+          <p className="text-xs text-muted">{logoName || (form.logoData ? "Updated logo selected" : "No new logo selected")}</p>
+        </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {fields.map(([key, label]) => (
@@ -802,6 +816,33 @@ function ProfileCard({ profile, flash, refresh }: { profile: Profile; flash: Gat
       <button className={btnClass} type="submit">Save report card</button>
     </form>
   );
+}
+
+async function compactReportLogo(source: string) {
+  if (!source || typeof Image === "undefined" || typeof document === "undefined") return source;
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const value = new Image();
+      value.onload = () => resolve(value);
+      value.onerror = reject;
+      value.src = source;
+    });
+    const width = image.naturalWidth || image.width;
+    const height = image.naturalHeight || image.height;
+    const scale = Math.min(1, 900 / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) return source;
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const compact = canvas.toDataURL("image/jpeg", 0.92);
+    return compact.length < source.length ? compact : source;
+  } catch {
+    return source;
+  }
 }
 
 function StreamsCard({ ws, flash, refresh }: Pick<Gate, "ws" | "flash" | "refresh">) {
