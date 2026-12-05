@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { PortalIntro } from "@/components/school/portal-intro";
+import { DownloadOverlay } from "@/components/school/download-overlay";
 import { getWelcomePage } from "@/lib/school/api";
 import { applyDisplayPreferences, readDisplayPreferences } from "@/lib/school/display";
 import appCss from "../styles.css?url";
@@ -37,6 +38,7 @@ export const Route = createRootRoute({
         <PreviewHostBridge />
         <AuthProvider>
           <PortalIntro />
+          <DownloadOverlay />
           <Outlet />
         </AuthProvider>
         <InstallPortalButton />
