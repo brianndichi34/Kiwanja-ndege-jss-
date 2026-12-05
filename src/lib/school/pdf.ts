@@ -157,7 +157,11 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   doc.setTextColor(255, 252, 247);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.5);
-  headers.forEach((label, i) => doc.text(String(label).slice(0, 18), starts[i] + 1.2, tableY + 4.1));
+  headers.forEach((label, i) => {
+    const lines = doc.splitTextToSize(String(label), widths[i] - 2.4).slice(0, 2);
+    doc.setFontSize(lines.length > 1 ? 5.2 : 6.5);
+    doc.text(lines, starts[i] + 1.2, tableY + (lines.length > 1 ? 2.4 : 4.1), { lineHeightFactor: 0.85 });
+  });
 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(20, 20, 20);
@@ -197,8 +201,9 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
       }
       doc.setFont("helvetica", "normal");
       const maxWidth = widths[i] - 2.2;
-      const text = doc.splitTextToSize(String(value), maxWidth)[0] ?? "";
-      doc.text(text, starts[i] + 1.2, y + 4.2);
+      const lines = doc.splitTextToSize(String(value), maxWidth).slice(0, 2);
+      doc.setFontSize(lines.length > 1 ? 5.25 : 6.5);
+      doc.text(lines, starts[i] + 1.2, y + (lines.length > 1 ? 2.35 : 4.2), { lineHeightFactor: 0.85 });
     });
   });
   const footnote = reportFootnote(profile, row, subjects, input.extras);
@@ -227,32 +232,38 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   }
 
   doc.setFontSize(5.8);
-  doc.text(doc.splitTextToSize(`CAT TOTALS: ${exams.map((exam) => `${exam.name} ${row.totals[exam.id] ?? 0}`).join(" | ")}`, 130), 78, foot + 5);
+  exams.forEach((exam, index) => {
+    const position = row.streamByExam[exam.id];
+    const positionLabel = position ? `${position.position ?? "—"}/${position.outOf}` : "—";
+    doc.text(`CAT ${index + 1} TOTAL: ${row.totals[exam.id] ?? 0}   POSITION: ${positionLabel}`, 78, foot + 5 + index * 3.4);
+  });
   doc.setFontSize(7.5);
-  doc.text(`AVERAGE TOTAL: ${fmt(row.avgTotal)}   MEAN: ${fmt(row.avgMean)}`, 78, foot + 11);
-  doc.text(`OVERALL POSITION: ${row.overall.position ?? "—"} / ${row.overall.outOf}   TOTAL POINTS: ${row.totalPoints ?? "—"}`, 78, foot + 16);
+  const summaryY = foot + 5 + exams.length * 3.4 + 1;
+  doc.text(`AVERAGE TOTAL: ${fmt(row.avgTotal)}   MEAN: ${fmt(row.avgMean)}`, 78, summaryY);
+  doc.text(`OVERALL POSITION: ${row.overall.position ?? "—"} / ${row.overall.outOf}   TOTAL POINTS: ${row.totalPoints ?? "—"}`, 78, summaryY + 5);
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(7);
-  doc.text("HEADTEACHER /", 78, foot + 22);
-  doc.text("DEPUTY HEADTEACHER", 78, foot + 26);
+  const footerY = Math.max(foot + 22, summaryY + 10);
+  doc.text("HEADTEACHER /", 78, footerY);
+  doc.text("DEPUTY HEADTEACHER", 78, footerY + 4);
   doc.setFont("helvetica", "italic");
   doc.setFontSize(7.5);
-  doc.text(row.headRemark ?? "", 120, foot + 24);
+  doc.text(doc.splitTextToSize(row.headRemark ?? "", 88).slice(0, 2), 120, footerY + 2, { lineHeightFactor: 0.85 });
   doc.setFont("helvetica", "bold");
   doc.setFontSize(7);
-  doc.text("CLASS TEACHER'S NAME", 78, foot + 32);
+  doc.text("CLASS TEACHER'S NAME", 78, footerY + 10);
   doc.setFont("helvetica", "normal");
-  doc.text(stream?.classTeacherLabel || "—", 120, foot + 32);
+  doc.text(doc.splitTextToSize(stream?.classTeacherLabel || "—", 88).slice(0, 2), 120, footerY + 10, { lineHeightFactor: 0.85 });
   doc.setFont("helvetica", "bold");
-  doc.text("REMARKS", 78, foot + 37);
+  doc.text("REMARKS", 78, footerY + 15);
   doc.setFont("helvetica", "italic");
-  doc.text(row.classRemark ?? "", 120, foot + 37);
+  doc.text(doc.splitTextToSize(row.classRemark ?? "", 88).slice(0, 2), 120, footerY + 15, { lineHeightFactor: 0.85 });
   if (profile.showTeacherInitials) {
     doc.setFont("helvetica", "bold");
-    doc.text("TEACHER INITIALS", 78, foot + 42);
+    doc.text("TEACHER INITIALS", 78, footerY + 20);
     doc.setFont("helvetica", "normal");
-    doc.text(stream?.classTeacherInitials || "Not recorded", 120, foot + 42);
+    doc.text(doc.splitTextToSize(stream?.classTeacherInitials || "Not recorded", 88).slice(0, 2), 120, footerY + 20, { lineHeightFactor: 0.85 });
   }
   doc.setFont("helvetica", "normal");
   doc.text("PARENT'S SIGN  ______________________________", 8, 200);
@@ -309,6 +320,12 @@ function drawChart(
       doc.setFillColor(...colors[series]);
       const bx = x + index * gap + 1.2 + series * 2.3;
       doc.rect(bx, y + h - 5 - height, 2.1, height, "F");
+      if (score != null) {
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(subjects.length > 7 ? 3.1 : 3.5);
+        doc.setTextColor(35, 35, 35);
+        doc.text(String(Math.round(score)), bx + 1.05, Math.max(y + 2.5, y + h - 5 - height - 0.7), { align: "center" });
+      }
     });
     doc.setFillColor(255, 255, 255);
     doc.rect(x + index * gap, y + h - 5.2, gap, 5.2, "F");
