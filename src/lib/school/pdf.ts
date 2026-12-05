@@ -288,8 +288,35 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   const summaryY = foot + 5 + exams.length * 3.4 + 1;
-  doc.text(`AVERAGE TOTAL: ${fmt(row.avgTotal)}   MEAN: ${fmt(row.avgMean)}`, 78, summaryY);
-  doc.text(`OVERALL POSITION: ${row.overall.position ?? "—"} / ${row.overall.outOf}   TOTAL POINTS: ${row.totalPoints ?? "—"}`, 78, summaryY + 5);
+  const drawSummaryLine = (parts: Array<{ label?: string; value?: string }>, y: number) => {
+    let x = 78;
+    parts.forEach((part, index) => {
+      if (part.label) {
+        doc.setFont("helvetica", "normal");
+        doc.text(part.label, x, y);
+        x += doc.getTextWidth(part.label);
+      }
+      if (part.value) {
+        doc.setFont("helvetica", "bold");
+        doc.text(part.value, x, y);
+        x += doc.getTextWidth(part.value);
+      }
+      if (index < parts.length - 1) x += 3;
+    });
+  };
+  drawSummaryLine([
+    { label: "AVERAGE TOTAL: " },
+    { value: fmt(row.avgTotal) },
+    { label: "MEAN: " },
+    { value: fmt(row.avgMean) },
+  ], summaryY);
+  drawSummaryLine([
+    { label: "OVERALL POSITION: " },
+    { value: `${row.overall.position ?? "—"} / ${row.overall.outOf}` },
+    { label: "TOTAL POINTS: " },
+    { value: String(row.totalPoints ?? "—") },
+  ], summaryY + 5);
+  doc.setFont("helvetica", "normal");
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(7);
