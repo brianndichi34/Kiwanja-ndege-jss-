@@ -69,6 +69,7 @@ export function PublicReport({ code }: { code: string }) {
           grade={data.grade}
           stream={data.stream}
           subjects={data.subjects}
+          bands={data.bands}
           exams={data.exams}
           row={data.row}
           extras={data.extras}

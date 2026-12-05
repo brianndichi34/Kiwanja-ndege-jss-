@@ -70,7 +70,7 @@ export function ResultsView({ ws, flash }: Gate) {
             const qr = ws.profile.showQr ? await qrFor(link) : "";
             const logo = await logoDataUrl(ws.profile.logoData);
             await downloadReportPdf(`${row.learner.fullName}.pdf`.replace(/\s+/g, "_"), [{
-              profile: profileForPeriod, grade, stream, subjects, exams: displayExams, row, qr, logo,
+              profile: profileForPeriod, grade, stream, subjects, bands: ws.bands, exams: displayExams, row, qr, logo,
               closingDate: calendar?.closingDate, openingDate: calendar?.openingDate, title: calendar?.reportTitle,
               extras,
             }]);
@@ -78,7 +78,7 @@ export function ResultsView({ ws, flash }: Gate) {
         }}>Download report card</button> : null}
       </header>
       {staffCanSend && row ? <section className="no-print rounded-xl border border-info/30 bg-info/5 p-4"><div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="font-serif text-xl text-navy">Send report summary to parent</h2><p className="text-xs text-muted">Sends only the selected learner’s subject totals, means and overall mean. The full report remains protected behind the parent portal.</p></div><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-info">{recipients.length} saved contact{recipients.length === 1 ? "" : "s"}</span></div>{recipients.length ? <div className="mt-3 flex flex-wrap items-end gap-2"><label className="min-w-64 flex-1 text-xs font-semibold text-muted">Parent contact<select className={inputClass + " mt-1 w-full"} value={recipientId} onChange={(event) => { const next = recipients.find((item) => item.id === event.target.value); setRecipientId(event.target.value); setSendChannel((next?.channel as "email"|"sms") ?? "email"); }}>{recipients.map((item) => <option key={item.id} value={item.id}>{item.label} · {item.address}</option>)}</select></label><span className="rounded-md border border-line bg-white px-3 py-2 text-sm font-semibold">Delivery: {sendChannel.toUpperCase()}</span><button className={btnClass} type="button" disabled={sending || !recipientId} onClick={async () => { setSending(true); try { await sendLearnerReportSummary({ data: { learnerId: learner.id, yearId: period.yearId, termId: period.termId, recipientId, channel: sendChannel } }); flash(`Report summary sent by ${sendChannel.toUpperCase()}.`); } catch (error) { flash(errText(error), true); } finally { setSending(false); } }}>{sending ? "Sending…" : `Send ${sendChannel.toUpperCase()} summary`}</button></div> : <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">No parent email or phone contact is saved for this learner. Add one in School Services → Parent phone directory first.</p>}</section> : null}
-      {row ? <ReportSheet profile={profileForPeriod} grade={grade} stream={stream} subjects={subjects} exams={displayExams} row={row} closingDate={calendar?.closingDate} openingDate={calendar?.openingDate} title={calendar?.reportTitle} extras={extras} /> : <p className="text-sm text-muted">Marks for this term have not been entered.</p>}
+      {row ? <ReportSheet profile={profileForPeriod} grade={grade} stream={stream} subjects={subjects} bands={ws.bands} exams={displayExams} row={row} closingDate={calendar?.closingDate} openingDate={calendar?.openingDate} title={calendar?.reportTitle} extras={extras} /> : <p className="text-sm text-muted">Marks for this term have not been entered.</p>}
     </div>
   );
 }

@@ -561,7 +561,7 @@ export const getWorkspace = createServerFn({ method: "GET" }).handler(async (): 
       public_base_url as "publicBaseUrl", logo_data as "logoData",
       active_year_id as "activeYearId", active_term_id as "activeTermId",
       show_qr as "showQr", show_chart as "showChart", show_remarks as "showRemarks", show_positions as "showPositions",
-      report_exam_count as "reportExamCount", show_teacher_initials as "showTeacherInitials",
+      report_exam_count as "reportExamCount", show_mark_levels as "showMarkLevels", show_mark_points as "showMarkPoints", show_teacher_initials as "showTeacherInitials",
       show_subject_teacher_initials as "showSubjectTeacherInitials", show_subject_rank as "showSubjectRank",
       show_subject_spotlight as "showSubjectSpotlight", show_previous_term as "showPreviousTerm",
       show_attendance as "showAttendance", show_custom_remarks as "showCustomRemarks",
@@ -1958,7 +1958,7 @@ export const getPublicReport = createServerFn({ method: "POST" })
       closingDate: string; resumptionDate: string; catNote: string; requirements: string; greeting: string; homeNote: string;
       publicBaseUrl: string; logoData: string; activeYearId: string; activeTermId: string;
       showQr: boolean; showChart: boolean; showRemarks: boolean; showPositions: boolean;
-      reportExamCount: number; showTeacherInitials: boolean;
+      reportExamCount: number; showMarkLevels: boolean; showMarkPoints: boolean; showTeacherInitials: boolean;
       showSubjectTeacherInitials: boolean; showSubjectRank: boolean; showSubjectSpotlight: boolean;
       showPreviousTerm: boolean; showAttendance: boolean; showCustomRemarks: boolean;
       term1Color: string; term2Color: string; term3Color: string; whatsappGroupEnabled: boolean; whatsappGroupUrl: string; whatsappGroupLabel: string;
@@ -1970,7 +1970,7 @@ export const getPublicReport = createServerFn({ method: "POST" })
         public_base_url as "publicBaseUrl", logo_data as "logoData",
         active_year_id as "activeYearId", active_term_id as "activeTermId",
         show_qr as "showQr", show_chart as "showChart", show_remarks as "showRemarks", show_positions as "showPositions",
-        report_exam_count as "reportExamCount", show_teacher_initials as "showTeacherInitials",
+        report_exam_count as "reportExamCount", show_mark_levels as "showMarkLevels", show_mark_points as "showMarkPoints", show_teacher_initials as "showTeacherInitials",
       show_subject_teacher_initials as "showSubjectTeacherInitials", show_subject_rank as "showSubjectRank",
       show_subject_spotlight as "showSubjectSpotlight", show_previous_term as "showPreviousTerm",
       show_attendance as "showAttendance", show_custom_remarks as "showCustomRemarks",
@@ -2032,7 +2032,7 @@ export const getPublicReport = createServerFn({ method: "POST" })
     const feedbackSettings = (await sql<{ recipientScope: "teacher" | "class_teacher" | "admin" | "super_admin"; allowTeacherSelection: boolean; autoreplyEnabled: boolean }>`select recipient_scope as "recipientScope", allow_teacher_selection as "allowTeacherSelection", autoreply_enabled as "autoreplyEnabled" from qr_feedback_settings where id=1`)[0] ?? { recipientScope: "class_teacher" as const, allowTeacherSelection: true, autoreplyEnabled: false };
     const feedbackTeachers = feedbackSettings.allowTeacherSelection ? await sql<{ id: string; fullName: string; subjectName: string }>`select distinct u.id, u.full_name as "fullName", coalesce(sb.name, 'Class teacher') as "subjectName" from assignments a join users u on u.id=a.user_id and u.active=true left join subjects sb on sb.id=a.subject_id where a.stream_id=${reportStreamId} and a.kind in ('class_teacher','subject_teacher','hod') order by u.full_name` : [];
     const library = await sql<{ id: string; bookTitle: string; referenceNo: string; subjectId: string; subjectName: string; dateBorrowed: string; dueDate: string | null; dateReturned: string | null; status: string; notes: string }>`select b.id, b.book_title as "bookTitle", b.reference_no as "referenceNo", b.subject_id as "subjectId", s.name as "subjectName", b.date_borrowed::text as "dateBorrowed", b.due_date::text as "dueDate", b.date_returned::text as "dateReturned", b.status, b.notes from library_loans b join subjects s on s.id=b.subject_id where b.learner_id=${learner.id} and b.year_id=${selectedYearId} and b.term_id=${selectedTermId} order by b.status, b.date_borrowed desc`;
-    return { profile, grade: grades[0], stream, subjects: book.subjects, exams: book.exams, row, extras, library, reportPeriods: { years, terms }, feedbackSettings, feedbackTeachers };
+    return { profile, grade: grades[0], stream, subjects: book.subjects, exams: book.exams, bands: book.bands, row, extras, library, reportPeriods: { years, terms }, feedbackSettings, feedbackTeachers };
   });
 
 export const deleteUser = createServerFn({ method: "POST" })
@@ -2198,6 +2198,8 @@ export const saveReportOptions = createServerFn({ method: "POST" })
   .validator((input: {
     reportExamCount: number;
     showTeacherInitials: boolean;
+    showMarkLevels?: boolean;
+    showMarkPoints?: boolean;
     showSubjectTeacherInitials?: boolean;
     showSubjectRank?: boolean;
     showSubjectSpotlight?: boolean;
@@ -2207,13 +2209,15 @@ export const saveReportOptions = createServerFn({ method: "POST" })
   }) => input)
   .handler(async ({ data }) => {
     const me = await requireActor();
-    if (!isTrueSuper(me) && !me.isDeputy) throw new Error("Only super admin or deputy super admins can set report CAT options.");
+    if (!isTrueSuper(me) && !me.isDeputy && !(me.role === "admin" && me.privSettings)) throw new Error("Only authorised report-card staff can set report options.");
     const count = Math.max(1, Math.min(10, Math.floor(Number(data.reportExamCount) || 1)));
     const sql = await getSql();
     const total = await sql<{ n: number }>`select count(*)::int as n from exams`;
     if (count > (total[0]?.n ?? 0)) throw new Error(`Add at least ${count} CAT/exam entries first in Settings → Exams.`);
     await sql`update school_profile set
       report_exam_count = ${count},
+      show_mark_levels = ${data.showMarkLevels !== false},
+      show_mark_points = ${Boolean(data.showMarkPoints)},
       show_teacher_initials = ${Boolean(data.showTeacherInitials)},
       show_subject_teacher_initials = ${Boolean(data.showSubjectTeacherInitials)},
       show_subject_rank = ${Boolean(data.showSubjectRank)},

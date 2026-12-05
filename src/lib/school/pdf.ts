@@ -1,5 +1,5 @@
-import type { Decorated, Exam, Grade, Profile, ReportExtras, Stream, Subject } from "@/lib/school/model";
-import { fmt } from "@/lib/school/model";
+import type { Band, Decorated, Exam, Grade, Profile, ReportExtras, Stream, Subject } from "@/lib/school/model";
+import { fmt, formatReportMark } from "@/lib/school/model";
 import { remarkBody, reportFootnote } from "@/lib/school/extras";
 import { chunkMarklistRows } from "@/lib/school/marklist.ts";
 
@@ -8,6 +8,7 @@ type DrawInput = {
   grade: Grade;
   stream: Stream | undefined;
   subjects: Subject[];
+  bands: Band[];
   exams: Exam[];
   row: Decorated;
   qr: string;
@@ -68,7 +69,7 @@ function paintLogo(doc: import("jspdf").jsPDF, logo: string, x: number, y: numbe
 }
 
 function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
-  const { profile, grade, stream, subjects, row, qr, logo } = input;
+  const { profile, grade, stream, subjects, bands, row, qr, logo } = input;
   const includePublicLink = input.includePublicLink ?? profile.showQr;
   const exams = input.includeAllExams ? input.exams : input.exams.slice(0, Math.max(1, Math.min(profile.reportExamCount || 2, input.exams.length)));
   const navy: [number, number, number] = [14, 42, 74];
@@ -171,7 +172,7 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
     const rank = row.subjectRanks?.[subject.id];
     const values = [
       subject.name,
-      ...exams.map((exam) => cell?.byExam[exam.id] == null ? "" : String(cell.byExam[exam.id])),
+      ...exams.map((exam) => cell?.byExam[exam.id] == null ? "" : formatReportMark(cell.byExam[exam.id], bands, profile.showMarkLevels !== false, Boolean(profile.showMarkPoints))),
       cell?.avg == null ? "" : fmt(cell.avg),
       cell?.points == null ? "" : String(cell.points),
       cell?.level ?? "",
