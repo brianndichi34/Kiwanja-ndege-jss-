@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
+import { createWorker } from "tesseract.js";
 import type { Gate } from "@/components/school/gate";
 import { btnClass, btnGhost, errText, inputClass } from "@/components/school/gate";
 import { PeriodBar, useSchoolPeriod } from "@/components/school/period-bar";
 import { bandFor, buildBoards, canEditMark, learnersForYear, markControlFor } from "@/lib/school/model";
 import { approveMarksPeriod, importMarksExcel, saveMarks, saveSubjectRemarks } from "@/lib/school/api";
-import { parseMarkSpreadsheet, marksFromDelimited, type MarkSheetRow } from "@/lib/school/sheet";
+import { extractDocxText, marksFromDelimited, marksFromOcrText, parseMarkSpreadsheet, type MarkSheetRow } from "@/lib/school/sheet";
 
 function parseEnteredScore(raw: string, denominator = 100): number | null {
   const value = raw.trim();
@@ -51,6 +52,7 @@ export function MarksView({ ws, refresh, flash }: Gate) {
   const [uploadRows, setUploadRows] = useState<MarkSheetRow[]>([]);
   const [uploadText, setUploadText] = useState("");
   const [uploadBusy, setUploadBusy] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState("");
   useEffect(() => {
     const next: Record<string, string> = {};
     for (const learner of learners) {
@@ -148,6 +150,47 @@ export function MarksView({ ws, refresh, flash }: Gate) {
       mark.learnerId === learner.id && mark.subjectId === assignment.subjectId && mark.examId === exam.id && (!mark.gradeId || mark.gradeId === gradeId)
     ))))
     .map((assignment) => ({ assignment, teacher: ws.staff.find((staff) => staff.id === assignment.userId)?.fullName ?? (assignment.userId === ws.me.id ? ws.me.fullName : assignment.userId) }));
+
+  async function readUploadedResultFile(file: File) {
+    const name = file.name.toLowerCase();
+    if (/\.(xlsx|csv|tsv|txt)$/.test(name)) return parseMarkSpreadsheet(file);
+    if (name.endsWith(".docx")) {
+      const text = extractDocxText(new Uint8Array(await file.arrayBuffer()));
+      setUploadText(text);
+      return marksFromOcrText(text, subjects.map((subject) => subject.name));
+    }
+    if (name.endsWith(".pdf")) {
+      setOcrProgress("Opening PDF…");
+      const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+      pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.mjs`;
+      const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+      const worker = await createWorker("eng", 1, { logger: (message) => setOcrProgress(`${message.status} ${Math.round(message.progress * 100)}%`) });
+      try {
+        let text = "";
+        for (let pageNumber = 1; pageNumber <= Math.min(pdf.numPages, 10); pageNumber += 1) {
+          setOcrProgress(`Reading PDF page ${pageNumber} of ${Math.min(pdf.numPages, 10)}…`);
+          const page = await pdf.getPage(pageNumber);
+          const viewport = page.getViewport({ scale: 2 });
+          const canvas = document.createElement("canvas");
+          canvas.width = viewport.width; canvas.height = viewport.height;
+          await page.render({ canvas, viewport }).promise;
+          text += `\n${(await worker.recognize(canvas)).data.text}`;
+        }
+        setUploadText(text.trim());
+        return marksFromOcrText(text, subjects.map((subject) => subject.name));
+      } finally { await worker.terminate(); }
+    }
+    if (file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|heic)$/i.test(name)) {
+      setOcrProgress("Preparing image OCR…");
+      const worker = await createWorker("eng", 1, { logger: (message) => setOcrProgress(`${message.status} ${Math.round(message.progress * 100)}%`) });
+      try {
+        const text = (await worker.recognize(file)).data.text;
+        setUploadText(text.trim());
+        return marksFromOcrText(text, subjects.map((subject) => subject.name));
+      } finally { await worker.terminate(); }
+    }
+    throw new Error("Choose an Excel, CSV, TSV, TXT, DOCX, PDF, or image file. Older binary .doc files are not supported in the browser.");
+  }
 
   return (
     <div className="space-y-4">
@@ -256,14 +299,17 @@ export function MarksView({ ws, refresh, flash }: Gate) {
         }}>Save subject remarks</button>
       </section> : null}
       {(ws.me.role === "super_admin" || ws.me.isDeputy || ws.me.privImport || ws.me.role === "admin") ? <section className="rounded-md border border-line bg-card p-4 space-y-3">
-        <h2 className="font-serif text-xl text-navy">Upload marks from Excel or CSV</h2>
-        <p className="text-sm text-muted">Use either Admission Number or Learner Name to identify each learner; both may be supplied for an extra name check. Then add one column per subject (for example Mathematics, English). A single-subject sheet is also supported. Blank cells are ignored. Select the year, term and CAT above before saving.</p>
+        <h2 className="font-serif text-xl text-navy">Upload exam results from a document or photo</h2>
+        <p className="text-sm text-muted">Upload Excel/CSV/TXT, DOCX, PDF, or a photo/scan of a result sheet. The browser extracts learner names and learning-area scores, including handwriting where OCR can read it, then shows a review preview. Check every row carefully before saving; unclear handwriting can be misread.</p>
         <textarea className={`${inputClass} h-24 py-2 font-mono text-xs`} placeholder={'Learner Name\tMathematics\tEnglish\nAMINA YUSUF\t78\t81'} value={uploadText} onChange={(event) => { setUploadText(event.target.value); try { setUploadRows(marksFromDelimited(event.target.value)); } catch { setUploadRows([]); } }} />
-        <input className="block text-sm" type="file" accept=".xlsx,.csv,.tsv,.txt" onChange={async (event) => {
+        <input className="block w-full rounded-md border border-info bg-info/10 p-2 text-sm" type="file" accept=".xlsx,.csv,.tsv,.txt,.docx,.pdf,image/*" onChange={async (event) => {
           const file = event.target.files?.[0]; if (!file) return;
-          try { const parsed = await parseMarkSpreadsheet(file); setUploadRows(parsed); flash(`${parsed.length} learner row(s) read. Review the preview before saving.`); }
+          setUploadBusy(true); setOcrProgress("");
+          try { const parsed = await readUploadedResultFile(file); setUploadRows(parsed); flash(`${parsed.length} learner row(s) detected. Review names and scores before saving.`); }
           catch (error) { flash(errText(error), true); }
+          finally { setUploadBusy(false); setOcrProgress(""); }
         }} />
+        {ocrProgress ? <p className="text-sm text-info">{ocrProgress}</p> : null}
         <p className="text-sm">{uploadRows.length} learner row(s) loaded; {uploadRows.reduce((n, row) => n + Object.values(row.scores).filter((score) => score != null).length, 0)} subject scores detected.</p>
         {uploadRows.length ? <div className="max-h-40 overflow-auto rounded border border-line"><table className="w-full text-xs"><thead><tr><th className="p-2 text-left">Admission</th><th className="p-2 text-left">Learner</th><th className="p-2 text-left">Subjects and scores</th></tr></thead><tbody>{uploadRows.slice(0, 10).map((row, index) => <tr key={`${row.admissionNumber || row.fullName}-${index}`} className="border-t border-line"><td className="p-2">{row.admissionNumber || "—"}</td><td className="p-2">{row.fullName || "—"}</td><td className="p-2">{Object.entries(row.scores).map(([subject, score]) => `${subject}: ${score ?? "invalid"}`).join(" · ")}</td></tr>)}</tbody></table></div> : null}
         <button className={btnClass} type="button" disabled={!uploadRows.length || uploadBusy} onClick={async () => {

@@ -92,6 +92,72 @@ export function marksFromDelimited(text: string) {
   return marksFromMatrix(lines.map((line) => splitLine(line, delimiter)));
 }
 
+/** Parse the plain text produced by OCR from a photographed or scanned mark sheet.
+ * OCR is inherently fallible, so callers must show these rows for review before saving.
+ */
+export function marksFromOcrText(text: string, subjectNames: string[]) {
+  const subjects = subjectNames.filter(Boolean);
+  const rows: MarkSheetRow[] = [];
+  for (const rawLine of text.replace(/\r/g, "").split("\n")) {
+    const line = rawLine.replace(/[|]/g, " ").replace(/\s+/g, " ").trim();
+    if (!line || /^(name|learner|student|admission|results?|marks?|total|position|class|stream)\b/i.test(line)) continue;
+    const scoreMatches = [...line.matchAll(/(?<![A-Za-z])\d{1,3}(?:\.\d+)?(?:\s*\/\s*\d{1,3})?(?![A-Za-z])/g)];
+    if (!scoreMatches.length) continue;
+    const scores: Record<string, number | null> = {};
+    const namedScores: Array<{ subject: string; score: number }> = [];
+    for (const subject of subjects) {
+      const subjectPattern = new RegExp(`${escapeRegExp(subject)}\\s*[:=-]?\\s*(\\d{1,3}(?:\\.\\d+)?(?:\\s*\\/\\s*\\d{1,3})?)`, "i");
+      const match = subjectPattern.exec(line);
+      if (!match) continue;
+      const score = parseOcrScore(match[1]);
+      if (score != null) namedScores.push({ subject, score });
+    }
+    const firstScore = scoreMatches[0]?.index ?? line.length;
+    const identity = line.slice(0, firstScore).replace(/[,:;|_-]+/g, " ").trim();
+    const admission = /^(\S+)\s+/.exec(identity)?.[1] ?? "";
+    const fullName = identity.replace(/^\S+\s+/, "").trim() || identity;
+    if (!/[A-Za-z]{2,}/.test(fullName) || /^(total|mean|average|position|grade)$/i.test(fullName)) continue;
+    if (namedScores.length) {
+      for (const item of namedScores) scores[item.subject] = item.score;
+    } else {
+      const values = scoreMatches.map((match) => parseOcrScore(match[0])).filter((value): value is number => value != null);
+      const usable = values.length > subjects.length ? values.slice(-subjects.length) : values;
+      usable.forEach((value, index) => { if (subjects[index]) scores[subjects[index]] = value; });
+    }
+    if (Object.keys(scores).length) rows.push({ admissionNumber: /^\d+$/.test(admission) ? admission : "", fullName, scores });
+  }
+  return rows;
+}
+
+export function extractDocxText(bytes: Uint8Array) {
+  const files = unzipSync(bytes);
+  const xml = files["word/document.xml"] ? strFromU8(files["word/document.xml"]) : "";
+  if (!xml) throw new Error("This DOCX file does not contain readable document text.");
+  return xml
+    .replace(/<w:tab\s*\/?>(?=\S)/g, "\t")
+    .replace(/<w:br\s*\/?>(?=\S)/g, "\n")
+    .replace(/<\/w:p>/g, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function parseOcrScore(raw: string) {
+  const value = raw.replace(/\s/g, "");
+  const fraction = /^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/.exec(value);
+  if (fraction) {
+    const obtained = Number(fraction[1]);
+    const maximum = Number(fraction[2]);
+    return maximum > 0 && obtained >= 0 && obtained <= maximum ? Math.round((obtained / maximum) * 100) : null;
+  }
+  const score = Number(value);
+  return Number.isFinite(score) && score >= 0 && score <= 100 ? score : null;
+}
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export async function parseMarkSpreadsheet(file: File) {
   const name = file.name.toLowerCase();
   if (name.endsWith(".xlsx")) return marksFromMatrix(await readXlsxMatrix(new Uint8Array(await file.arrayBuffer())));
