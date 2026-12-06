@@ -114,8 +114,10 @@ export function marksFromOcrText(text: string, subjectNames: string[]) {
     }
     const firstScore = scoreMatches[0]?.index ?? line.length;
     const identity = line.slice(0, firstScore).replace(/[,:;|_-]+/g, " ").trim();
-    const admission = /^(\S+)\s+/.exec(identity)?.[1] ?? "";
-    const fullName = identity.replace(/^\S+\s+/, "").trim() || identity;
+    const firstToken = /^(\S+)\s+/.exec(identity)?.[1] ?? "";
+    const hasAdmission = /^\d+$/.test(firstToken) || /^[A-Za-z]{1,4}\d/.test(firstToken);
+    const admission = hasAdmission ? firstToken : "";
+    const fullName = hasAdmission ? identity.replace(/^\S+\s+/, "").trim() || identity : identity;
     if (!/[A-Za-z]{2,}/.test(fullName) || /^(total|mean|average|position|grade)$/i.test(fullName)) continue;
     if (namedScores.length) {
       for (const item of namedScores) scores[item.subject] = item.score;
@@ -124,7 +126,7 @@ export function marksFromOcrText(text: string, subjectNames: string[]) {
       const usable = values.length > subjects.length ? values.slice(-subjects.length) : values;
       usable.forEach((value, index) => { if (subjects[index]) scores[subjects[index]] = value; });
     }
-    if (Object.keys(scores).length) rows.push({ admissionNumber: /^\d+$/.test(admission) ? admission : "", fullName, scores });
+    if (Object.keys(scores).length) rows.push({ admissionNumber: admission, fullName, scores });
   }
   return rows;
 }
