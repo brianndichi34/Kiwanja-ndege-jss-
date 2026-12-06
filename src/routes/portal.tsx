@@ -126,8 +126,17 @@ function PortalPage() {
       } catch { /* Keep the portal usable if a background count check fails. */ }
     };
     void loadUnread();
-    const timer = window.setInterval(() => { void loadUnread(); }, 20_000);
-    return () => { active = false; window.clearInterval(timer); };
+    const refreshOnFocus = () => { void loadUnread(); };
+    const refreshWhenOnline = () => { void loadUnread(); };
+    const timer = window.setInterval(() => { void loadUnread(); }, 5_000);
+    window.addEventListener("focus", refreshOnFocus);
+    window.addEventListener("online", refreshWhenOnline);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshOnFocus);
+      window.removeEventListener("online", refreshWhenOnline);
+    };
   }, [ws?.me.id, ws?.me.role]);
 
   useEffect(() => {
