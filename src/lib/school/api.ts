@@ -3431,53 +3431,103 @@ export const emailPersonalTimetable = createServerFn({ method: "POST" })
 
 export const listNotificationRecipients = createServerFn({ method: "GET" }).handler(async () => {
   const me = await requireActor();
-  if (me.role !== "super_admin" && !me.isDeputy) throw new Error("Only super admin or deputies can view notification recipients.");
+  if (!["teacher", "admin", "super_admin"].includes(me.role)) throw new Error("Only staff accounts can view notification recipients.");
   const sql = await getSql();
   return sql<{ id: string; fullName: string; email: string; role: string }>`
     select id, full_name as "fullName", email, role from users
-    where active = true order by full_name limit 500`;
+    where active = true and role in ('teacher', 'admin', 'super_admin') order by full_name limit 500`;
 });
 
 export const sendNotification = createServerFn({ method: "POST" })
-  .validator((input: { title: string; body: string; toRole?: string; toUser?: string; alsoEmail?: boolean }) => input)
+  .validator((input: { title: string; body: string; toRole?: string; toUser?: string; delivery?: "portal" | "email" | "both"; alsoEmail?: boolean }) => input)
   .handler(async ({ data }) => {
     const me = await requireActor();
-    if (me.role !== "super_admin" && !me.isDeputy) throw new Error("Only super admin or deputies can send notifications.");
+    if (!["teacher", "admin", "super_admin"].includes(me.role)) throw new Error("Only staff accounts can send messages.");
     const title = data.title.trim();
     const body = data.body.trim();
     if (!title || !body) throw new Error("Enter both a notification title and message.");
     if (title.length > 120 || body.length > 4000) throw new Error("The title or message is too long.");
+    if (data.toUser && data.toRole) throw new Error("Choose one colleague or one group, not both.");
+    const delivery = data.delivery ?? (data.alsoEmail ? "both" : "portal");
+    if (!["portal", "email", "both"].includes(delivery)) throw new Error("Choose portal, email, or both delivery.");
     const sql = await getSql();
     const recipients = data.toUser
-      ? await sql<{ email: string; full_name: string }>`select email, full_name from users where id = ${data.toUser} and active = true`
-      : data.toRole
-        ? await sql<{ email: string; full_name: string }>`select email, full_name from users where role = ${data.toRole} and active = true order by full_name limit 101`
-        : await sql<{ email: string; full_name: string }>`select email, full_name from users where active = true order by full_name limit 101`;
+      ? await sql<{ id: string; email: string; full_name: string; role: string }>`select id, email, full_name, role from users where id = ${data.toUser} and active = true and role in ('teacher', 'admin', 'super_admin')`
+      : data.toRole === "all_staff"
+        ? await sql<{ id: string; email: string; full_name: string; role: string }>`select id, email, full_name, role from users where active = true and role in ('teacher', 'admin', 'super_admin') order by full_name limit 101`
+        : data.toRole
+          ? await sql<{ id: string; email: string; full_name: string; role: string }>`select id, email, full_name, role from users where role = ${data.toRole} and active = true order by full_name limit 101`
+          : [];
     if (!recipients.length) throw new Error("No active recipients were found.");
     if (recipients.length > 100) throw new Error("Notifications are limited to 100 recipients per send. Choose a smaller group.");
+    const notificationId = newId("ntf");
     await sql`
-      insert into notifications (id, from_user, to_role, to_user, title, body)
-      values (${newId("ntf")}, ${me.id}, ${data.toRole || null}, ${data.toUser || null}, ${title}, ${body})`;
+      insert into notifications (id, from_user, to_role, to_user, title, body, delivery_mode, message_kind)
+      values (${notificationId}, ${me.id}, ${data.toRole || null}, ${data.toUser || null}, ${title}, ${body}, ${delivery}, ${data.toUser ? "private" : "group"})`;
+    if (delivery === "portal" || delivery === "both") {
+      for (const recipient of recipients) {
+        await sql`insert into notification_deliveries (id, notification_id, user_id) values (${newId("ndel")}, ${notificationId}, ${recipient.id}) on conflict (notification_id, user_id) do nothing`;
+      }
+    }
     let emailSent = 0;
     let emailFailed = 0;
-    const portalUrl = await schoolPortalUrl(sql);
-    for (const recipient of recipients) {
-      const result = await sendPasswordEmail(recipient.email, title, `${body}\n\nKiwanja Ndege JSS Portal: ${portalUrl}`);
-      if (result.sent) emailSent++;
-      else emailFailed++;
+    if (delivery === "email" || delivery === "both") {
+      const portalUrl = await schoolPortalUrl(sql);
+      for (const recipient of recipients) {
+        const result = await sendPasswordEmail(recipient.email, title, `${body}\n\nKiwanja Ndege JSS Portal: ${portalUrl}`);
+        if (result.sent) emailSent++;
+        else emailFailed++;
+      }
     }
-    return { ok: true, emailSent, emailFailed, emailRequested: true };
+    return { ok: true, portalRecipients: delivery === "email" ? 0 : recipients.length, emailSent, emailFailed, emailRequested: delivery !== "portal", delivery };
   });
 
 export const listNotifications = createServerFn({ method: "GET" }).handler(async () => {
   const me = await requireActor();
   const sql = await getSql();
-  return sql<{ id: string; title: string; body: string; createdAt: string }>`
-    select id, title, body, created_at as "createdAt"
-    from notifications
-    where to_user = ${me.id} or (to_user is null and to_role = ${me.role}) or (to_user is null and to_role is null)
-    order by created_at desc limit 50`;
+  return sql<{ id: string; title: string; body: string; createdAt: string; readAt: string | null; isRead: boolean; senderName: string; messageKind: string; deliveryMode: string }>`
+    select n.id, n.title, n.body, n.created_at as "createdAt", d.read_at as "readAt", (d.read_at is not null) as "isRead", coalesce(sender.full_name, 'School office') as "senderName", n.message_kind as "messageKind", n.delivery_mode as "deliveryMode"
+    from notifications n
+    join notification_deliveries d on d.notification_id = n.id and d.user_id = ${me.id}
+    left join users sender on sender.id = n.from_user
+    union all
+    select n.id, n.title, n.body, n.created_at as "createdAt", n.read_at as "readAt", (n.read_at is not null) as "isRead", coalesce(sender.full_name, 'School office') as "senderName", n.message_kind as "messageKind", n.delivery_mode as "deliveryMode"
+    from notifications n
+    left join users sender on sender.id = n.from_user
+    where n.delivery_mode in ('portal', 'both') and not exists (select 1 from notification_deliveries d where d.notification_id = n.id)
+      and (n.to_user = ${me.id} or (n.to_user is null and n.to_role = ${me.role}) or (n.to_user is null and n.to_role is null))
+    order by "createdAt" desc limit 100`;
 });
+
+export const getNotificationUnreadCount = createServerFn({ method: "GET" }).handler(async () => {
+  const me = await requireActor();
+  const sql = await getSql();
+  const rows = await sql<{ count: number }>`
+    select (
+      (select count(*) from notification_deliveries d join notifications n on n.id = d.notification_id where d.user_id = ${me.id} and d.read_at is null)
+      +
+      (select count(*) from notifications n where n.delivery_mode in ('portal', 'both') and n.read_at is null and not exists (select 1 from notification_deliveries d where d.notification_id = n.id)
+        and (n.to_user = ${me.id} or (n.to_user is null and n.to_role = ${me.role}) or (n.to_user is null and n.to_role is null)))
+    )::int as count`;
+  return { count: Number(rows[0]?.count ?? 0) };
+});
+
+export const markNotificationsRead = createServerFn({ method: "POST" })
+  .validator((input: { ids?: string[]; all?: boolean }) => input)
+  .handler(async ({ data }) => {
+    const me = await requireActor();
+    const sql = await getSql();
+    if (data.all) {
+      await sql`update notification_deliveries set read_at = coalesce(read_at, now()) where user_id = ${me.id} and read_at is null`;
+      await sql`update notifications set read_at = coalesce(read_at, now()) where read_at is null and not exists (select 1 from notification_deliveries d where d.notification_id = notifications.id) and (to_user = ${me.id} or (to_user is null and to_role = ${me.role}) or (to_user is null and to_role is null))`;
+    } else if (data.ids?.length) {
+      for (const id of data.ids.slice(0, 100)) {
+        await sql`update notification_deliveries set read_at = coalesce(read_at, now()) where notification_id = ${id} and user_id = ${me.id}`;
+        await sql`update notifications set read_at = coalesce(read_at, now()) where id = ${id} and not exists (select 1 from notification_deliveries d where d.notification_id = notifications.id) and (to_user = ${me.id} or (to_user is null and to_role = ${me.role}) or (to_user is null and to_role is null))`;
+      }
+    }
+    return { ok: true };
+  });
 
 export const deleteYear = createServerFn({ method: "POST" })
   .validator((input: { id: string }) => input)

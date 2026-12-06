@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Menu, Palette, SlidersHorizontal, X } from "lucide-react";
+import { Bell, Menu, Palette, SlidersHorizontal, X } from "lucide-react";
 import { SchoolLogo } from "@/components/school/logo";
 import { AnalysisView } from "@/components/school/analysis-view";
 import { DashboardView } from "@/components/school/dashboard-view";
@@ -15,8 +15,9 @@ import { StaffView } from "@/components/school/staff-view";
 import { TimetableView } from "@/components/school/timetable-view";
 import { SchoolServicesView } from "@/components/school/school-services-view";
 import { ParentFeedbackView } from "@/components/school/parent-feedback-view";
+import { NotificationsView } from "@/components/school/notifications-view";
 import { StaffMusicDock } from "@/components/school/music-dock";
-import { getStaffMusic, getWelcomePage, getWorkspace, logout } from "@/lib/school/api";
+import { getNotificationUnreadCount, getStaffMusic, getWelcomePage, getWorkspace, logout } from "@/lib/school/api";
 import { visibleViews, type Workspace } from "@/lib/school/model";
 import { parseMusicSetting, type MusicOptions } from "@/lib/school/music";
 import { canActorAccess } from "@/lib/school/role-access";
@@ -34,6 +35,7 @@ const LABELS: Record<string, string> = {
   timetable: "Timetable",
   services: "School Services",
   feedback: "Parent Feedback",
+  notifications: "Notifications",
   settings: "Settings",
   results: "My results",
 };
@@ -57,6 +59,9 @@ function PortalPage() {
   const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false);
   const [displayEnhancements, setDisplayEnhancements] = useState<Record<string, boolean>>({ gradients: true, accents: true, shadows: true, rounded: true, stripes: true, focus: true, tapTargets: true, contrast: false, print: false, sticky: true, hover: true, status: true, ribbons: true, reportHighlights: true, animatedWelcome: true });
   const displayControlsRef = useRef<HTMLDivElement>(null);
+  const notificationBaseline = useRef<number | null>(null);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [notificationPopupCount, setNotificationPopupCount] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
     const next = await getWorkspace();
@@ -99,6 +104,31 @@ function PortalPage() {
     }, 8000);
     return () => window.clearInterval(timer);
   }, [display.automaticColourChange]);
+
+  useEffect(() => {
+    if (!ws || !["teacher", "admin", "super_admin"].includes(ws.me.role)) return;
+    let active = true;
+    const loadUnread = async () => {
+      try {
+        const result = await getNotificationUnreadCount();
+        if (!active) return;
+        const count = Number(result.count || 0);
+        setUnreadNotifications(count);
+        if (notificationBaseline.current == null) {
+          notificationBaseline.current = count;
+          if (count > 0) setNotificationPopupCount(count);
+        } else if (count > notificationBaseline.current) {
+          notificationBaseline.current = count;
+          setNotificationPopupCount(count);
+        } else {
+          notificationBaseline.current = count;
+        }
+      } catch { /* Keep the portal usable if a background count check fails. */ }
+    };
+    void loadUnread();
+    const timer = window.setInterval(() => { void loadUnread(); }, 20_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [ws?.me.id, ws?.me.role]);
 
   useEffect(() => {
     if (!displaySettingsOpen) return;
@@ -162,6 +192,7 @@ function PortalPage() {
 
   return (
     <div className="portal-animated-background min-h-screen bg-paper lg:grid lg:grid-cols-[16rem_1fr]">
+      {notificationPopupCount != null ? <section className="fixed right-4 top-4 z-50 w-[min(24rem,calc(100vw-2rem))] rounded-2xl border border-violet-300 bg-card p-4 shadow-2xl" role="status" aria-live="polite"><div className="flex items-start gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-full bg-violet-700 text-white"><Bell size={18} aria-hidden="true" /></span><div className="min-w-0 flex-1"><p className="font-semibold text-navy">New portal messages</p><p className="mt-1 text-sm text-muted">You have {notificationPopupCount} unread message{notificationPopupCount === 1 ? "" : "s"}.</p><button type="button" className="mt-3 rounded-md bg-violet-700 px-3 py-2 text-sm font-semibold text-white" onClick={() => { setNotificationPopupCount(null); navigate({ to: "/portal", search: { view: "notifications" } }); }}>Open messages</button></div><button type="button" className="text-lg text-muted" aria-label="Dismiss message notification" onClick={() => setNotificationPopupCount(null)}>×</button></div></section> : null}
       <aside className={`${open ? "fixed inset-0 z-20" : "hidden"} bg-navy text-paper lg:sticky lg:top-0 lg:block lg:h-screen`}>
         <div className="flex items-center justify-between px-4 py-4">
           <div className="flex items-center gap-2">
@@ -215,6 +246,9 @@ function PortalPage() {
           </p>
           <div className="relative flex items-center gap-2" ref={displayControlsRef}>
             <p className="hidden pr-1 text-sm font-medium sm:block">{LABELS[current]}</p>
+            <button type="button" className="relative inline-flex h-10 items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-3 text-xs font-semibold text-violet-900 shadow-sm" aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ""}`} title="Open notifications and messages" onClick={() => navigate({ to: "/portal", search: { view: "notifications" } })}>
+              <Bell size={16} aria-hidden="true" /><span className="hidden sm:inline">Messages</span>{unreadNotifications ? <span className="grid min-w-5 place-items-center rounded-full bg-violet-700 px-1.5 py-0.5 text-[10px] text-white">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span> : null}
+            </button>
             <button
               type="button"
               className="inline-flex h-10 items-center gap-2 rounded-full border border-line bg-card px-3 text-xs font-semibold text-navy shadow-sm"
@@ -286,6 +320,7 @@ function PortalPage() {
           {current === "timetable" ? <TimetableView {...gate} /> : null}
           {current === "services" ? <SchoolServicesView {...gate} /> : null}
           {current === "feedback" ? <ParentFeedbackView {...gate} /> : null}
+          {current === "notifications" ? <NotificationsView {...gate} /> : null}
           {current === "settings" ? <SettingsView {...gate} /> : null}
           {current === "results" ? <ResultsView {...gate} /> : null}
         </div>
