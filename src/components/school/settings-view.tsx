@@ -420,6 +420,9 @@ function WelcomePageCard({ flash, refresh, onWelcomeChange }: Pick<Gate, "flash"
   return <form className="rounded-md border border-line bg-card p-4 space-y-3" onSubmit={(event) => { event.preventDefault(); void saveDesign(); }}>
     <h2 className="font-serif text-xl text-navy">Welcome screen designer</h2>
     <p className="text-sm text-muted">Super Admin only. Changes are saved centrally and appear to everyone who opens the site.</p>
+    <details className="rounded-lg border border-sky-200 bg-sky-50/70 p-3">
+      <summary className="cursor-pointer list-none text-sm font-semibold text-sky-900 [&::-webkit-details-marker]:hidden"><span className="inline-flex items-center gap-2"><span aria-hidden="true">▸</span> Preview all / more welcome-page controls <span className="font-normal text-muted">(design, display, animation and Music Studio)</span></span></summary>
+      <div className="mt-4 space-y-3">
     <label className="block text-sm">Page title<input className={inputClass + " mt-1"} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} required maxLength={100} /></label>
     <label className="block text-sm">Subtitle<input className={inputClass + " mt-1"} value={form.subtitle} onChange={(event) => setForm({ ...form, subtitle: event.target.value })} maxLength={160} /></label>
     <label className="block text-sm">Announcement<textarea className={inputClass + " mt-1 h-24 py-2"} value={form.announcement} onChange={(event) => setForm({ ...form, announcement: event.target.value })} maxLength={2000} /></label>
@@ -449,6 +452,8 @@ function WelcomePageCard({ flash, refresh, onWelcomeChange }: Pick<Gate, "flash"
     <WelcomeDesignerPreview form={form} />
     <MusicStudioCard musicEnabled={form.musicEnabled} musicUrl={form.musicUrl} automaticMusic={automaticMusic} setAutomaticMusic={setAutomaticMusic} onFormChange={(patch) => setForm((current) => ({ ...current, ...patch }))} playlistText={playlistText} setPlaylistText={setPlaylistText} musicGenre={musicGenre} setMusicGenre={setMusicGenre} musicOptions={musicOptions} setMusicOptions={setMusicOptions} flash={flash} />
     <div className="sticky bottom-3 z-10 rounded-lg border border-navy/15 bg-card/95 p-3 shadow-lg backdrop-blur"><div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted">You can save from any section above; publish is also available here.</p>{saveButton("Publish welcome design")}</div></div>
+      </div>
+    </details>
   </form>;
 }
 
