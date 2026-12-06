@@ -420,8 +420,8 @@ function WelcomePageCard({ flash, refresh, onWelcomeChange }: Pick<Gate, "flash"
   return <form className="rounded-md border border-line bg-card p-4 space-y-3" onSubmit={(event) => { event.preventDefault(); void saveDesign(); }}>
     <h2 className="font-serif text-xl text-navy">Welcome screen designer</h2>
     <p className="text-sm text-muted">Super Admin only. Changes are saved centrally and appear to everyone who opens the site.</p>
-    <details className="rounded-lg border border-sky-200 bg-sky-50/70 p-3">
-      <summary className="cursor-pointer list-none text-sm font-semibold text-sky-900 [&::-webkit-details-marker]:hidden"><span className="inline-flex items-center gap-2"><span aria-hidden="true">▸</span> Preview all / more welcome-page controls <span className="font-normal text-muted">(design, display, animation and Music Studio)</span></span></summary>
+    <details className="rounded-lg border-2 border-sky-300 bg-sky-50/70 p-3">
+      <summary className="cursor-pointer list-none rounded-lg bg-sky-700 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-sky-800 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:ring-offset-2 [&::-webkit-details-marker]:hidden"><span className="inline-flex items-center gap-2"><span aria-hidden="true" className="text-lg leading-none">▸</span> Preview all / more welcome-page controls <span className="font-normal text-sky-100">(design, display, animation and Music Studio)</span></span></summary>
       <div className="mt-4 space-y-3">
     <label className="block text-sm">Page title<input className={inputClass + " mt-1"} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} required maxLength={100} /></label>
     <label className="block text-sm">Subtitle<input className={inputClass + " mt-1"} value={form.subtitle} onChange={(event) => setForm({ ...form, subtitle: event.target.value })} maxLength={160} /></label>
