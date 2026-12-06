@@ -1031,7 +1031,9 @@ export const saveMarks = createServerFn({ method: "POST" })
   });
 
 async function schoolPortalUrl() {
-  return (process.env.PORTAL_PUBLIC_URL?.trim() || "https://kiwanja.briantech.eu.cc").replace(/\/$/, "");
+  const primary = (process.env.PORTAL_PUBLIC_URL?.trim() || "https://kiwanja.briantech.eu.cc").replace(/\/$/, "");
+  const fallback = "https://kiwanjandege.vercel.app";
+  return `Primary portal: ${primary}\nAlternative Vercel portal: ${fallback}`;
 }
 
 export const createStaff = createServerFn({ method: "POST" })
