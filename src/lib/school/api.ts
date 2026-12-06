@@ -1030,10 +1030,8 @@ export const saveMarks = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-async function schoolPortalUrl(sql: Awaited<ReturnType<typeof getSql>>) {
-  const rows = await sql<{ public_base_url: string }>`select public_base_url from school_profile where id = 1`;
-  const configured = rows[0]?.public_base_url?.trim();
-  return (process.env.BETTER_AUTH_URL?.trim() || configured || "https://kiwanjandege.example").replace(/\/$/, "");
+async function schoolPortalUrl() {
+  return (process.env.PORTAL_PUBLIC_URL?.trim() || "https://kiwanja.briantech.eu.cc").replace(/\/$/, "");
 }
 
 export const createStaff = createServerFn({ method: "POST" })
@@ -1076,7 +1074,7 @@ export const createStaff = createServerFn({ method: "POST" })
         insert into assignments (id, user_id, kind, grade_id, stream_id, subject_id)
         values (${newId("asg")}, ${id}, ${assignment.kind}, ${assignment.gradeId || null}, ${assignment.streamId || null}, ${assignment.subjectId || null})`;
     }
-    const portalUrl = await schoolPortalUrl(sql);
+    const portalUrl = await schoolPortalUrl();
     const subject = `Your ${role === "admin" ? "administrator" : "teacher"} account for Kiwanja Ndege JSS Portal`;
     const body = [`Hello ${fullName},`, `An account has been created for you in the Kiwanja Ndege JSS Portal.`, `Login email: ${email}`, `Temporary password: ${issuedPassword}`, `Portal link: ${portalUrl}`, `Sign in and change your password after your first login. If you did not expect this account, contact the school office.`].join("\n\n");
     await sql`insert into mail_outbox (id, to_email, subject, body) values (${newId("mail")}, ${email}, ${subject}, ${"Initial account credentials were issued. The temporary password is not retained in the mail log."})`;
@@ -1156,7 +1154,7 @@ export const resetPassword = createServerFn({ method: "POST" })
       await sql`update users set password_hash = ${hashPassword(password)}, session_version = session_version + 1, active = true where id = ${target.id}`;
     }
     const school = await sql<{ name: string }>`select name from school_profile where id = 1`;
-    const portalUrl = await schoolPortalUrl(sql);
+    const portalUrl = await schoolPortalUrl();
     const body = [
       `Dear ${target.full_name},`,
       `A temporary password has been issued for the ${school[0]?.name ?? "Kiwanja Ndege JSS"} portal.`,
@@ -1186,7 +1184,7 @@ export const resetParentPassword = createServerFn({ method: "POST" })
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
     await sql`update users set password_hash=${hashPassword(temporaryPassword)},password_change_required=true,password_expires_at=${expiresAt.toISOString()},session_version=session_version+1,active=true where id=${target.id}`;
     const school = await sql<{ name: string }>`select name from school_profile where id=1`;
-    const portalUrl = await schoolPortalUrl(sql);
+    const portalUrl = await schoolPortalUrl();
     const subject = "Your temporary Kiwanja parent portal password";
     const body = [`Dear ${target.full_name},`, `A temporary parent portal password has been issued for the ${school[0]?.name ?? "Kiwanja Ndege JSS"} portal.`, `Email: ${email}`, `Temporary password: ${temporaryPassword}`, `Portal link: ${portalUrl}`, "This temporary password expires in 10 minutes. Sign in as PARENTS and change it before continuing.", "If you did not request this, contact the school administrator."].join("\n\n");
     const sent = await sendPasswordEmail(email, subject, body);
@@ -2415,7 +2413,7 @@ export const resetStudentPassword = createServerFn({ method: "POST" })
     const password = tempPassword();
     await sql`update users set password_hash = ${hashPassword(password)}, session_version = session_version + 1, active = true where id = ${user[0].id}`;
     const subject = "Your temporary Kiwanja student portal password";
-    const portalUrl = await schoolPortalUrl(sql);
+    const portalUrl = await schoolPortalUrl();
     const body = `Hello ${user[0].full_name},\n\nYour student portal password has been reset.\nLogin: ${user[0].email}\nTemporary password: ${password}\nPortal link: ${portalUrl}\n\nSign in and change this password after logging in. If you did not request this, contact the school.`;
     const sent = await sendPasswordEmail(user[0].email, subject, body);
     return { ok: true, email: user[0].email, password, name: user[0].full_name, emailSent: sent.sent, emailNote: sent.sent ? "sent by email" : sent.reason };
@@ -3472,7 +3470,7 @@ export const sendNotification = createServerFn({ method: "POST" })
     let emailSent = 0;
     let emailFailed = 0;
     if (delivery === "email" || delivery === "both") {
-      const portalUrl = await schoolPortalUrl(sql);
+      const portalUrl = await schoolPortalUrl();
       for (const recipient of recipients) {
         const result = await sendPasswordEmail(recipient.email, title, `${body}\n\nKiwanja Ndege JSS Portal: ${portalUrl}`);
         if (result.sent) emailSent++;
