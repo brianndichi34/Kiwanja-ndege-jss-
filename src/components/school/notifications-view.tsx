@@ -19,6 +19,10 @@ export function NotificationsView({ ws, flash }: Gate) {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const composeRef = useRef<HTMLFormElement>(null);
+  const replyRef = useRef<HTMLElement>(null);
+  const [replyingTo, setReplyingTo] = useState<NotificationRow | null>(null);
+  const [replyBody, setReplyBody] = useState("");
+  const [replyDelivery, setReplyDelivery] = useState<Delivery>("portal");
   const canSend = ["teacher", "admin", "super_admin"].includes(ws.me.role);
 
   const unread = useMemo(() => rows.filter((row) => !row.isRead).length, [rows]);
@@ -71,11 +75,31 @@ export function NotificationsView({ ws, flash }: Gate) {
 
   function replyTo(row: NotificationRow) {
     if (!row.senderId) return;
-    setTarget("person");
-    setPersonId(row.senderId);
-    setTitle(row.title.toLowerCase().startsWith("re:") ? row.title : `Re: ${row.title}`);
-    setBody("");
-    composeRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setReplyingTo(row);
+    setReplyBody("");
+    setReplyDelivery("portal");
+  }
+
+  useEffect(() => {
+    if (replyingTo) replyRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [replyingTo]);
+
+  async function sendReply(event: React.FormEvent) {
+    event.preventDefault();
+    if (!replyingTo?.senderId || !replyBody.trim()) return;
+    setBusy(true);
+    try {
+      const replyTitle = replyingTo.title.toLowerCase().startsWith("re:") ? replyingTo.title : `Re: ${replyingTo.title}`;
+      const result = await sendNotification({ data: { title: replyTitle, body: replyBody, delivery: replyDelivery, toUser: replyingTo.senderId } });
+      setReplyBody("");
+      setReplyingTo(null);
+      flash(`${result.portalRecipients} portal recipient${result.portalRecipients === 1 ? "" : "s"}${result.emailRequested ? ` · ${result.emailSent} email${result.emailSent === 1 ? "" : "s"} sent${result.emailFailed ? ` · ${result.emailFailed} failed` : ""}` : ""}.`);
+      await load();
+    } catch (error) {
+      flash(errText(error), true);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return <div className="max-w-5xl space-y-5">
@@ -95,6 +119,8 @@ export function NotificationsView({ ws, flash }: Gate) {
       <fieldset className="mt-3 rounded-xl border border-line bg-white/80 p-3"><legend className="px-1 text-sm font-semibold text-navy">Send by</legend><div className="mt-1 grid gap-2 sm:grid-cols-3"><label className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${delivery === "portal" ? "border-violet-500 bg-violet-50" : "border-line"}`}><input type="radio" name="message-delivery" checked={delivery === "portal"} onChange={() => setDelivery("portal")} /><span><strong>Portal</strong><span className="block text-xs font-normal text-muted">Default. Shows in the inbox and unread popup.</span></span></label><label className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${delivery === "email" ? "border-violet-500 bg-violet-50" : "border-line"}`}><input type="radio" name="message-delivery" checked={delivery === "email"} onChange={() => setDelivery("email")} /><span><strong>Email only</strong><span className="block text-xs font-normal text-muted">Requires a configured school email sender.</span></span></label><label className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${delivery === "both" ? "border-violet-500 bg-violet-50" : "border-line"}`}><input type="radio" name="message-delivery" checked={delivery === "both"} onChange={() => setDelivery("both")} /><span><strong>Portal and email</strong><span className="block text-xs font-normal text-muted">Sends through both channels.</span></span></label></div></fieldset>
       <div className="mt-4 flex flex-wrap items-center gap-3"><button className={btnClass} type="submit" disabled={busy || (target === "person" && !personId)}>{busy ? "Sending…" : "Send message"}</button><p className="text-xs text-muted">Email delivery reports success or failure after sending. Portal messages remain available in the recipient’s inbox.</p></div>
     </form> : <section className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">Your account can receive staff messages. Sending is available to active staff accounts.</section>}
+
+    {canSend && replyingTo?.senderId ? <section ref={replyRef} className="rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-5 shadow-card" aria-labelledby="reply-dashboard-title"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.18em] text-emerald-700">New reply dashboard</p><h2 id="reply-dashboard-title" className="font-serif text-xl text-navy">Reply to {replyingTo.senderName}</h2><p className="mt-1 text-sm text-muted">Your reply will be sent privately to the person who sent “{replyingTo.title}”.</p></div><button className={btnGhost} type="button" onClick={() => setReplyingTo(null)}>Cancel reply</button></div><form className="mt-4 space-y-3" onSubmit={sendReply}><label className="block text-sm font-semibold">Reply message<textarea className={inputClass + " mt-1 min-h-32 py-2"} value={replyBody} onChange={(event) => setReplyBody(event.target.value)} maxLength={4000} required autoFocus placeholder="Write your reply…" /><span className="mt-1 block text-right text-xs font-normal text-muted">{replyBody.length}/4,000</span></label><fieldset className="rounded-xl border border-emerald-200 bg-white/80 p-3"><legend className="px-1 text-sm font-semibold text-navy">Send reply by</legend><div className="mt-1 grid gap-2 sm:grid-cols-3"><label className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${replyDelivery === "portal" ? "border-emerald-500 bg-emerald-50" : "border-line"}`}><input type="radio" name="reply-delivery" checked={replyDelivery === "portal"} onChange={() => setReplyDelivery("portal")} /><span><strong>Portal</strong><span className="block text-xs font-normal text-muted">Default.</span></span></label><label className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${replyDelivery === "email" ? "border-emerald-500 bg-emerald-50" : "border-line"}`}><input type="radio" name="reply-delivery" checked={replyDelivery === "email"} onChange={() => setReplyDelivery("email")} /><span><strong>Email only</strong><span className="block text-xs font-normal text-muted">Uses the school email sender.</span></span></label><label className={`flex items-start gap-2 rounded-lg border p-3 text-sm ${replyDelivery === "both" ? "border-emerald-500 bg-emerald-50" : "border-line"}`}><input type="radio" name="reply-delivery" checked={replyDelivery === "both"} onChange={() => setReplyDelivery("both")} /><span><strong>Portal and email</strong><span className="block text-xs font-normal text-muted">Sends through both channels.</span></span></label></div></fieldset><button className={btnClass} type="submit" disabled={busy}>{busy ? "Sending reply…" : "Send reply"}</button></form></section> : null}
 
     <section className="rounded-2xl border border-line bg-card p-5 shadow-card"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-serif text-xl text-navy">My portal inbox</h2><p className="text-sm text-muted">Private messages and group notifications delivered to your account.</p></div><div className="flex gap-2"><button className={btnGhost} type="button" onClick={() => void load()} disabled={loading}>Refresh</button><button className={btnClass} type="button" onClick={() => void markAllRead()} disabled={!unread}>Mark all read</button></div></div>{loading ? <p className="mt-4 text-sm text-muted">Loading messages…</p> : rows.length ? <div className="mt-4 space-y-3">{rows.map((row) => <article key={row.id} className={`rounded-xl border p-4 ${row.isRead ? "border-line bg-paper/30" : "border-violet-300 bg-violet-50/70 shadow-sm"}`} onClick={() => void markOneRead(row)}><div className="flex flex-wrap items-start justify-between gap-2"><div><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-navy">{row.title}</h3>{!row.isRead ? <span className="rounded-full bg-violet-700 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">New</span> : null}</div><p className="mt-1 text-xs text-muted">From {row.senderName} · {row.messageKind === "private" ? "Private message" : "Group notification"} · {new Date(row.createdAt).toLocaleString()}</p></div><span className="rounded-full border border-line bg-white px-2 py-1 text-[10px] font-semibold uppercase text-muted">{row.deliveryMode}</span></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6">{row.body}</p>{row.senderId ? <div className="mt-4 flex justify-end"><button className={btnGhost} type="button" onClick={(event) => { event.stopPropagation(); void markOneRead(row); replyTo(row); }}>Reply to sender</button></div> : null}</article>)}</div> : <p className="mt-4 rounded-xl bg-paper p-4 text-sm text-muted">No portal messages yet.</p>}</section>
   </div>;
