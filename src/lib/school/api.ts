@@ -3485,13 +3485,13 @@ export const sendNotification = createServerFn({ method: "POST" })
 export const listNotifications = createServerFn({ method: "GET" }).handler(async () => {
   const me = await requireActor();
   const sql = await getSql();
-  return sql<{ id: string; title: string; body: string; createdAt: string; readAt: string | null; isRead: boolean; senderName: string; messageKind: string; deliveryMode: string }>`
-    select n.id, n.title, n.body, n.created_at as "createdAt", d.read_at as "readAt", (d.read_at is not null) as "isRead", coalesce(sender.full_name, 'School office') as "senderName", n.message_kind as "messageKind", n.delivery_mode as "deliveryMode"
+  return sql<{ id: string; title: string; body: string; createdAt: string; readAt: string | null; isRead: boolean; senderId: string | null; senderName: string; messageKind: string; deliveryMode: string }>`
+    select n.id, n.title, n.body, n.created_at as "createdAt", d.read_at as "readAt", (d.read_at is not null) as "isRead", n.from_user as "senderId", coalesce(sender.full_name, 'School office') as "senderName", n.message_kind as "messageKind", n.delivery_mode as "deliveryMode"
     from notifications n
     join notification_deliveries d on d.notification_id = n.id and d.user_id = ${me.id}
     left join users sender on sender.id = n.from_user
     union all
-    select n.id, n.title, n.body, n.created_at as "createdAt", n.read_at as "readAt", (n.read_at is not null) as "isRead", coalesce(sender.full_name, 'School office') as "senderName", n.message_kind as "messageKind", n.delivery_mode as "deliveryMode"
+    select n.id, n.title, n.body, n.created_at as "createdAt", n.read_at as "readAt", (n.read_at is not null) as "isRead", n.from_user as "senderId", coalesce(sender.full_name, 'School office') as "senderName", n.message_kind as "messageKind", n.delivery_mode as "deliveryMode"
     from notifications n
     left join users sender on sender.id = n.from_user
     where n.delivery_mode in ('portal', 'both') and not exists (select 1 from notification_deliveries d where d.notification_id = n.id)
