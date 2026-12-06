@@ -2425,7 +2425,7 @@ type EmailAttachment = { filename: string; content: string };
 
 async function sendEmail(to: string, subject: string, body: string, attachments: EmailAttachment[] = []) {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM || "Kiwanja Ndege JSS Portal <no-reply@kiwanjajss.lovie.me>";
+  const from = process.env.EMAIL_FROM || "Kiwanja Ndege JSS Portal <no-reply@kiwanja.briantech.eu.cc>";
   if (!apiKey) return { sent: false, reason: "No email service configured (set RESEND_API_KEY)" };
   try {
     const res = await fetch("https://api.resend.com/emails", {
