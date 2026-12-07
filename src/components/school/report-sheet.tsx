@@ -42,17 +42,17 @@ export function ReportSheet({
   const showRank = Boolean(profile.showSubjectRank);
   return (
     <article className="report-print-area overflow-hidden rounded-md border border-ink bg-card text-ink shadow-card">
-      <header className="grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-2 border-b border-brass bg-card px-3 py-3 text-navy sm:grid-cols-[5.5rem_1fr_5.5rem] sm:px-5">
-        <SchoolLogo src={logo} className="size-16 sm:size-20" />
+      <header className="grid grid-cols-[3.5rem_1fr_3.5rem] items-center gap-1.5 border-b border-brass bg-card px-2 py-2 text-navy sm:grid-cols-[4.5rem_1fr_4.5rem] sm:px-3">
+        <SchoolLogo src={logo} className="size-12 sm:size-14" />
         <div className="text-center">
-          <h3 className="font-serif text-lg leading-tight sm:text-2xl">{profile.name}</h3>
-          <p className="mt-1 text-xs">P.O. BOX {profile.poBox}</p>
-          <p className="mt-1 text-[11px] leading-snug sm:text-xs">VISION: {profile.vision}</p>
-          <p className="text-[11px] leading-snug sm:text-xs">MISSION: {profile.mission}</p>
-          <p className="mt-1 font-serif text-sm tracking-wide text-brass">MOTTO: {profile.motto}</p>
-          {profile.showSubjectTeacherInitials ? <p className="mt-1 text-[9px] font-semibold tracking-wide">SUBJECT TEACHER INITIALS: {subjects.map((subject) => extras?.initials[subject.id] ? `${subject.shortName}: ${extras.initials[subject.id]}` : "").filter(Boolean).join(" · ") || "NOT RECORDED"}</p> : null}
+          <h3 className="font-serif text-base leading-tight sm:text-xl">{profile.name}</h3>
+          <p className="mt-0.5 text-[11px]">P.O. BOX {profile.poBox}</p>
+          <p className="mt-0.5 text-[10px] leading-snug sm:text-[11px]">VISION: {profile.vision}</p>
+          <p className="text-[10px] leading-snug sm:text-[11px]">MISSION: {profile.mission}</p>
+          <p className="mt-0.5 font-serif text-xs tracking-wide text-brass">MOTTO: {profile.motto}</p>
+          {profile.showSubjectTeacherInitials ? <p className="mt-0.5 text-[8px] font-semibold tracking-wide">SUBJECT TEACHER INITIALS: {subjects.map((subject) => extras?.initials[subject.id] ? `${subject.shortName}: ${extras.initials[subject.id]}` : "").filter(Boolean).join(" · ") || "NOT RECORDED"}</p> : null}
         </div>
-        <SchoolLogo src={logo} className="size-16 sm:size-20" />
+        <SchoolLogo src={logo} className="size-12 sm:size-14" />
       </header>
       <div className="px-4 py-3 sm:px-6">
         <p className="mx-auto w-fit border px-4 py-1 text-center text-xs font-semibold tracking-wide text-navy sm:text-sm" style={{ borderColor: termColor, boxShadow: `inset 0 -2px 0 ${termColor}` }}>

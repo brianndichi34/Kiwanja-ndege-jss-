@@ -62,6 +62,7 @@ export type Profile = {
   showChart: boolean;
   showRemarks: boolean;
   showPositions: boolean;
+  gradeAnalysisShowPosition: boolean;
   reportExamCount: number;
   showMarkLevels?: boolean;
   showMarkPoints?: boolean;

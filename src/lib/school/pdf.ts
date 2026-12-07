@@ -115,66 +115,66 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   doc.setLineWidth(0.5);
   doc.rect(4, 4, 289, 202);
   doc.setFillColor(255, 252, 247);
-  doc.rect(5, 5, 287, 36, "F");
+  doc.rect(5, 5, 287, 30, "F");
   doc.setDrawColor(...brass);
-  doc.rect(5, 5, 287, 36);
-  paintLogo(doc, logo, 8, 8, 30, 22);
-  paintLogo(doc, logo, 259, 8, 30, 22);
+  doc.rect(5, 5, 287, 30);
+  paintLogo(doc, logo, 8, 7, 26, 19);
+  paintLogo(doc, logo, 263, 7, 26, 19);
   doc.setTextColor(...navy);
   doc.setFont("times", "bold");
-  doc.setFontSize(15);
-  doc.text(profile.name, 148.5, 12, { align: "center" });
+  doc.setFontSize(14);
+  doc.text(profile.name, 148.5, 11, { align: "center" });
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
-  doc.text(`P.O. BOX ${profile.poBox}`, 148.5, 17, { align: "center" });
+  doc.text(`P.O. BOX ${profile.poBox}`, 148.5, 15, { align: "center" });
   doc.setFontSize(6);
   const vision = doc.splitTextToSize(`VISION: ${profile.vision}`, 170);
-  doc.text(vision, 148.5, 21, { align: "center" });
+  doc.text(vision, 148.5, 18.5, { align: "center" });
   const mission = doc.splitTextToSize(`MISSION: ${profile.mission}`, 170);
-  doc.text(mission, 148.5, 27.2, { align: "center" });
+  doc.text(mission, 148.5, 23.5, { align: "center" });
   doc.setFont("times", "bold");
   doc.setFontSize(8);
   doc.setTextColor(...brass);
-  doc.text(`MOTTO: ${profile.motto}`, 148.5, 37.5, { align: "center" });
+  doc.text(`MOTTO: ${profile.motto}`, 148.5, 30.5, { align: "center" });
 
   doc.setDrawColor(...info);
   doc.setFillColor(255, 252, 247);
-  doc.rect(88, 43, 121, 7);
+  doc.rect(88, 37, 121, 7);
   doc.setTextColor(...navy);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8);
-  doc.text(input.title || grade.reportTitle || profile.reportTitle, 148.5, 47.6, { align: "center" });
+  doc.text(input.title || grade.reportTitle || profile.reportTitle, 148.5, 41.6, { align: "center" });
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(20, 20, 20);
-  doc.text("NAME:", 8, 56);
+  doc.text("NAME:", 8, 50);
   doc.setFont("helvetica", "bold");
-  doc.text(`${row.learner.fullName}  |  ADMISSION NO: ${row.learner.admissionNumber || "Not assigned"}`, 22, 56, { maxWidth: 185 });
+  doc.text(`${row.learner.fullName}  |  ADMISSION NO: ${row.learner.admissionNumber || "Not assigned"}`, 22, 50, { maxWidth: 185 });
   doc.setFont("helvetica", "normal");
-  doc.text(`GENDER:  ${row.learner.gender}`, 108, 62);
-  doc.text(`GRADE:  ${grade.level}`, 168, 62);
-  doc.text(`STREAM:  ${stream?.name ?? ""}`, 210, 62);
+  doc.text(`GENDER:  ${row.learner.gender}`, 108, 56);
+  doc.text(`GRADE:  ${grade.level}`, 168, 56);
+  doc.text(`STREAM:  ${stream?.name ?? ""}`, 210, 56);
 
-  if (profile.showQr && qr) doc.addImage(qr, "PNG", 8, 61, 22, 22);
+  if (profile.showQr && qr) doc.addImage(qr, "PNG", 8, 55, 22, 22);
   doc.setFontSize(7.5);
-  doc.text(`CLOSING DATE:   ${input.closingDate || profile.closingDate}`, 34, 70);
-  doc.text(`OPENING DATE:   ${input.openingDate || profile.resumptionDate}`, 34, 76);
+  doc.text(`CLOSING DATE:   ${input.closingDate || profile.closingDate}`, 34, 64);
+  doc.text(`OPENING DATE:   ${input.openingDate || profile.resumptionDate}`, 34, 70);
   doc.setFont("helvetica", "italic");
   doc.setFontSize(7);
-  doc.text(profile.catNote, 34, 82);
+  doc.text(profile.catNote, 34, 76);
   if (includePublicLink && input.publicLink) {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(5.5);
     doc.setTextColor(...info);
     const publicLink = doc.splitTextToSize(input.publicLink, 150)[0] ?? input.publicLink;
-    doc.text(publicLink, 34, 85.5);
-    doc.link(34, 81.5, 150, 5, { url: input.publicLink });
+    doc.text(publicLink, 34, 79.5);
+    doc.link(34, 75.5, 150, 5, { url: input.publicLink });
   }
 
   if (profile.showChart) drawChart(doc, subjects, exams, row, 188, 63, 96, 23);
 
-  const tableY = 88;
+  const tableY = 82;
   const tableWidth = 281;
   const showRank = Boolean(profile.showSubjectRank);
   const showInitials = Boolean(profile.showSubjectTeacherInitials);
@@ -430,7 +430,7 @@ export async function downloadMarklist(options: {
   const doc = new jsPDF({ orientation, unit: "mm", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
-  const headY = 38;
+  const headY = 32;
   const rows = [
     ...options.learners.map((learner) => learner),
     ...Array.from({ length: options.blankRows }, (_, index) => ({
@@ -448,25 +448,25 @@ export async function downloadMarklist(options: {
 
   function drawHeading(pageNumber: number) {
     doc.setFillColor(255, 252, 247);
-    doc.rect(0, 0, pageW, 33, "F");
+    doc.rect(0, 0, pageW, 27, "F");
     doc.setDrawColor(154, 116, 48);
-    doc.rect(4, 2, pageW - 8, 29);
-    paintLogo(doc, options.logo, 6, 4, 22, 21);
-    paintLogo(doc, options.logo, pageW - 28, 4, 22, 21);
+    doc.rect(4, 2, pageW - 8, 23);
+    paintLogo(doc, options.logo, 6, 3, 16, 16);
+    paintLogo(doc, options.logo, pageW - 22, 3, 16, 16);
     doc.setTextColor(14, 42, 74);
     doc.setFont("times", "bold");
-    doc.setFontSize(13);
-    doc.text(options.profile.name, pageW / 2, 9, { align: "center" });
+    doc.setFontSize(12);
+    doc.text(options.profile.name, pageW / 2, 8, { align: "center" });
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
-    doc.text(`VISION: ${options.profile.vision}`, pageW / 2, 13, { align: "center", maxWidth: pageW - 70 });
-    doc.text(`MISSION: ${options.profile.mission}`, pageW / 2, 17, { align: "center", maxWidth: pageW - 70 });
+    doc.text(`VISION: ${options.profile.vision}`, pageW / 2, 12, { align: "center", maxWidth: pageW - 60 });
+    doc.text(`MISSION: ${options.profile.mission}`, pageW / 2, 15.5, { align: "center", maxWidth: pageW - 60 });
     doc.setFont("times", "bold");
     doc.setFontSize(8);
-    doc.text(`MOTTO: ${options.profile.motto}`, pageW / 2, 21, { align: "center" });
+    doc.text(`MOTTO: ${options.profile.motto}`, pageW / 2, 19, { align: "center" });
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
-    doc.text(`${options.periodLabel}  ·  ${options.grade.name}  ·  ${options.streamName}  ·  ${options.examName}  ·  ${options.subjectOnly ? options.subjectOnly.name : "ALL SUBJECTS"}`, pageW / 2, 28, { align: "center" });
+    doc.text(`${options.periodLabel}  ·  ${options.grade.name}  ·  ${options.streamName}  ·  ${options.examName}  ·  ${options.subjectOnly ? options.subjectOnly.name : "ALL SUBJECTS"}`, pageW / 2, 24, { align: "center" });
     doc.setTextColor(20, 20, 20);
     doc.setFontSize(8);
     doc.setFont("helvetica", "normal");
@@ -570,29 +570,29 @@ export async function downloadMeritListPdf(options: {
 
   const letterhead = () => {
     doc.setFillColor(255, 252, 247);
-    doc.rect(0, 0, pageW, 36, "F");
+    doc.rect(0, 0, pageW, 30, "F");
     doc.setDrawColor(154, 116, 48);
-    doc.rect(4, 2, pageW - 8, 32);
-    paintLogo(doc, options.logo, 6, 4, 22, 21);
-    paintLogo(doc, options.logo, pageW - 28, 4, 22, 21);
+    doc.rect(4, 2, pageW - 8, 26);
+    paintLogo(doc, options.logo, 6, 3, 18, 18);
+    paintLogo(doc, options.logo, pageW - 24, 3, 18, 18);
     doc.setTextColor(14, 42, 74);
     doc.setFont("times", "bold");
-    doc.setFontSize(13);
-    doc.text(options.profile.name, pageW / 2, 9, { align: "center" });
+    doc.setFontSize(12);
+    doc.text(options.profile.name, pageW / 2, 8, { align: "center" });
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
-    doc.text(`P.O. BOX ${options.profile.poBox} · ${options.profile.location}`, pageW / 2, 13, { align: "center" });
-    doc.text(`VISION: ${options.profile.vision}`, pageW / 2, 17, { align: "center", maxWidth: pageW - 70 });
-    doc.text(`MISSION: ${options.profile.mission}`, pageW / 2, 21, { align: "center", maxWidth: pageW - 70 });
+    doc.text(`P.O. BOX ${options.profile.poBox} · ${options.profile.location}`, pageW / 2, 12, { align: "center" });
+    doc.text(`VISION: ${options.profile.vision}`, pageW / 2, 15.5, { align: "center", maxWidth: pageW - 60 });
+    doc.text(`MISSION: ${options.profile.mission}`, pageW / 2, 19, { align: "center", maxWidth: pageW - 60 });
     doc.setFont("times", "bold");
     doc.setFontSize(8);
-    doc.text(`MOTTO: ${options.profile.motto}`, pageW / 2, 25, { align: "center" });
+    doc.text(`MOTTO: ${options.profile.motto}`, pageW / 2, 22.5, { align: "center" });
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8.5);
-    doc.text(options.title, pageW / 2, 29.5, { align: "center" });
+    doc.text(options.title, pageW / 2, 25.5, { align: "center" });
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.5);
-    doc.text(options.periodLabel, pageW / 2, 33, { align: "center" });
+    doc.text(options.periodLabel, pageW / 2, 28, { align: "center" });
     doc.setTextColor(20, 20, 20);
   };
 
@@ -620,7 +620,7 @@ export async function downloadMeritListPdf(options: {
     doc.setTextColor(20, 20, 20);
     doc.setFont("helvetica", "normal");
   };
-  let y = 43;
+  let y = 35;
   drawHead(y);
   y += 6;
   const rowH = 5.4;
@@ -628,7 +628,7 @@ export async function downloadMeritListPdf(options: {
     if (y > pageH - 14) {
       doc.addPage();
       letterhead();
-      y = 43;
+      y = 35;
       drawHead(y);
       y += 6;
     }
@@ -648,7 +648,7 @@ export async function downloadMeritListPdf(options: {
 
   // Stream means are always included in the merit-list PDF, even when optional analytics are disabled.
   y += 2;
-  if (y > pageH - 28) { doc.addPage(); letterhead(); y = 43; }
+  if (y > pageH - 28) { doc.addPage(); letterhead(); y = 35; }
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
   doc.setTextColor(14, 42, 74);
@@ -666,7 +666,7 @@ export async function downloadMeritListPdf(options: {
   doc.setTextColor(20, 20, 20);
   doc.setFont("helvetica", "normal");
   options.streamSummary.forEach((item, index) => {
-    if (y > pageH - 10) { doc.addPage(); letterhead(); y = 43; }
+    if (y > pageH - 10) { doc.addPage(); letterhead(); y = 35; }
     if (index % 2 === 1) { doc.setFillColor(246, 244, 238); doc.rect(left, y - 3.5, pageW - 10, 5.5, "F"); }
     doc.setFontSize(7);
     doc.text(item.name.slice(0, 28), left + 2, y);
@@ -682,9 +682,9 @@ export async function downloadMeritListPdf(options: {
   if (a) {
     doc.addPage();
     letterhead();
-    y = 43;
+    y = 35;
     const heading = (text: string) => {
-      if (y > pageH - 24) { doc.addPage(); letterhead(); y = 43; }
+      if (y > pageH - 24) { doc.addPage(); letterhead(); y = 35; }
       doc.setFont("helvetica", "bold");
       doc.setFontSize(10);
       doc.setTextColor(14, 42, 74);
@@ -718,7 +718,7 @@ export async function downloadMeritListPdf(options: {
       const barMax = pageW - 10 - labelW - 22;
       doc.setFontSize(7);
       data.forEach((item) => {
-        if (y > pageH - 12) { doc.addPage(); letterhead(); y = 43; }
+        if (y > pageH - 12) { doc.addPage(); letterhead(); y = 35; }
         doc.text(item.label.slice(0, 22), left, y);
         doc.setDrawColor(225, 220, 208);
         doc.rect(left + labelW, y - 3.2, barMax, 3.8);
@@ -739,7 +739,7 @@ export async function downloadMeritListPdf(options: {
     a.insights.forEach((item) => {
       const detail = doc.splitTextToSize(item.detail, pageW - 10 - 85) as string[];
       const needed = Math.max(5, detail.length * 3.8 + 1.5);
-      if (y + needed > pageH - 10) { doc.addPage(); letterhead(); y = 43; }
+      if (y + needed > pageH - 10) { doc.addPage(); letterhead(); y = 35; }
       doc.setFont("helvetica", "bold");
       doc.text(item.label, left, y);
       doc.text(item.value.slice(0, 30), left + 52, y);
@@ -793,34 +793,34 @@ export async function downloadSubjectLevelMeritListPdf(options: {
     : [[]];
   // Balance chunks so the final page does not contain a single learner.
   // For example, 79 rows become 27 + 27 + 25 instead of 26 + 26 + 26 + 1.
-  const dataPageCount = Math.max(1, Math.ceil(options.rows.length / 27));
+  const dataPageCount = Math.max(1, Math.ceil(options.rows.length / 30));
   const rowsPerPage = Math.max(1, Math.ceil(options.rows.length / dataPageCount));
 
   function letterhead(sectionNumber: number, sectionCount: number) {
     doc.setFillColor(255, 252, 247);
-    doc.rect(0, 0, pageW, 37, "F");
+    doc.rect(0, 0, pageW, 30, "F");
     doc.setDrawColor(154, 116, 48);
-    doc.rect(4, 2, pageW - 8, 33);
-    paintLogo(doc, options.logo, 6, 4, 22, 21);
-    paintLogo(doc, options.logo, pageW - 28, 4, 22, 21);
+    doc.rect(4, 2, pageW - 8, 26);
+    paintLogo(doc, options.logo, 6, 3, 18, 18);
+    paintLogo(doc, options.logo, pageW - 24, 3, 18, 18);
     doc.setTextColor(14, 42, 74);
     doc.setFont("times", "bold");
-    doc.setFontSize(13);
-    doc.text(options.profile.name, pageW / 2, 9, { align: "center", maxWidth: pageW - 65 });
+    doc.setFontSize(12);
+    doc.text(options.profile.name, pageW / 2, 8, { align: "center", maxWidth: pageW - 55 });
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
-    doc.text(`P.O. BOX ${options.profile.poBox} · ${options.profile.location}`, pageW / 2, 13, { align: "center" });
-    doc.text(`VISION: ${options.profile.vision}`, pageW / 2, 17, { align: "center", maxWidth: pageW - 70 });
-    doc.text(`MISSION: ${options.profile.mission}`, pageW / 2, 21, { align: "center", maxWidth: pageW - 70 });
+    doc.text(`P.O. BOX ${options.profile.poBox} · ${options.profile.location}`, pageW / 2, 12, { align: "center" });
+    doc.text(`VISION: ${options.profile.vision}`, pageW / 2, 15.5, { align: "center", maxWidth: pageW - 60 });
+    doc.text(`MISSION: ${options.profile.mission}`, pageW / 2, 19, { align: "center", maxWidth: pageW - 60 });
     doc.setFont("times", "bold");
     doc.setFontSize(8);
-    doc.text(`MOTTO: ${options.profile.motto}`, pageW / 2, 25, { align: "center" });
+    doc.text(`MOTTO: ${options.profile.motto}`, pageW / 2, 22.5, { align: "center" });
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8.5);
-    doc.text(options.title, pageW / 2, 29.5, { align: "center", maxWidth: pageW - 70 });
+    doc.text(options.title, pageW / 2, 25.5, { align: "center", maxWidth: pageW - 65 });
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
-    doc.text(`${options.periodLabel} · Subject group ${sectionNumber}/${sectionCount}`, pageW / 2, 33, { align: "center" });
+    doc.text(`${options.periodLabel} · Subject group ${sectionNumber}/${sectionCount}`, pageW / 2, 28, { align: "center" });
   }
 
   let firstPage = true;
@@ -835,7 +835,7 @@ export async function downloadSubjectLevelMeritListPdf(options: {
       if (!firstPage) doc.addPage();
       firstPage = false;
       letterhead(sectionIndex + 1, subjectSections.length);
-      const tableTop = 43;
+      const tableTop = 35;
       const rowHeight = 5.6;
       doc.setFillColor(14, 42, 74);
       doc.rect(left, tableTop - 4.2, tableW, 6.2, "F");
@@ -901,13 +901,13 @@ export async function downloadSubjectLevelMeritListPdf(options: {
 function drawMeritAnalyticsPages(doc: import("jspdf").jsPDF, analytics: MeritPdfAnalytics, letterhead: (sectionNumber: number, sectionCount: number) => void, pageW: number, pageH: number, left: number) {
   doc.addPage();
   letterhead(1, 1);
-  let y = 43;
-  const heading = (text: string) => { if (y > pageH - 22) { doc.addPage(); letterhead(1, 1); y = 43; } doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(14, 42, 74); doc.text(text, left, y); y += 5; };
-  const bars = (title: string, data: Array<{ label: string; value: number; text: string }>, max: number, color: [number, number, number]) => { heading(title); const labelW = 42; const barMax = pageW - left - 10 - labelW - 22; doc.setFont("helvetica", "normal"); doc.setFontSize(7); for (const item of data) { if (y > pageH - 12) { doc.addPage(); letterhead(1, 1); y = 43; } doc.text(item.label.slice(0, 24), left, y); doc.setDrawColor(225, 220, 208); doc.rect(left + labelW, y - 3.2, barMax, 3.8); doc.setFillColor(...color); doc.rect(left + labelW, y - 3.2, Math.max(0.3, Math.min(1, item.value / Math.max(max, 1)) * barMax), 3.8, "F"); doc.text(item.text, left + labelW + barMax + 2, y); y += 5.2; } y += 3; };
+  let y = 35;
+  const heading = (text: string) => { if (y > pageH - 22) { doc.addPage(); letterhead(1, 1); y = 35; } doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(14, 42, 74); doc.text(text, left, y); y += 5; };
+  const bars = (title: string, data: Array<{ label: string; value: number; text: string }>, max: number, color: [number, number, number]) => { heading(title); const labelW = 42; const barMax = pageW - left - 10 - labelW - 22; doc.setFont("helvetica", "normal"); doc.setFontSize(7); for (const item of data) { if (y > pageH - 12) { doc.addPage(); letterhead(1, 1); y = 35; } doc.text(item.label.slice(0, 24), left, y); doc.setDrawColor(225, 220, 208); doc.rect(left + labelW, y - 3.2, barMax, 3.8); doc.setFillColor(...color); doc.rect(left + labelW, y - 3.2, Math.max(0.3, Math.min(1, item.value / Math.max(max, 1)) * barMax), 3.8, "F"); doc.text(item.text, left + labelW + barMax + 2, y); y += 5.2; } y += 3; };
   heading("Class summary"); doc.setFontSize(8); analytics.summary.forEach((item, index) => { const x = left + (index % 4) * ((pageW - left - 5) / 4); const yy = y + Math.floor(index / 4) * 12; doc.setDrawColor(200, 195, 180); doc.rect(x, yy - 4, (pageW - left - 5) / 4 - 3, 10); doc.setFontSize(6.5); doc.setTextColor(110, 110, 110); doc.text(item.label.toUpperCase(), x + 2, yy); doc.setTextColor(20, 20, 20); doc.setFontSize(8.5); doc.setFont("helvetica", "bold"); doc.text(item.value.slice(0, 25), x + 2, yy + 4.5); doc.setFont("helvetica", "normal"); }); y += Math.ceil(analytics.summary.length / 4) * 12 + 4;
   bars("Subject means", analytics.subjectMeans.map((item) => ({ label: item.name, value: item.mean, text: item.mean ? item.mean.toFixed(1) : "—" })), 100, [29, 78, 137]);
   bars("Stream means", analytics.streamMeans.map((item) => ({ label: item.name, value: item.mean, text: item.mean ? item.mean.toFixed(1) : "—" })), 100, [31, 122, 77]);
   const total = Math.max(1, analytics.scoreBands.reduce((sum, item) => sum + item.count, 0)); bars("Score distribution", analytics.scoreBands.map((item) => ({ label: item.label, value: item.count, text: `${item.count} (${Math.round(item.count / total * 100)}%)` })), total, [180, 100, 20]);
-  heading("Advanced learner analytics"); doc.setFontSize(7.5); for (const item of analytics.insights) { const detail = doc.splitTextToSize(item.detail, pageW - left - 90) as string[]; const needed = Math.max(5, detail.length * 3.8 + 1.5); if (y + needed > pageH - 10) { doc.addPage(); letterhead(1, 1); y = 43; } doc.setFont("helvetica", "bold"); doc.text(item.label, left, y); doc.text(item.value.slice(0, 30), left + 52, y); doc.setFont("helvetica", "normal"); doc.text(detail, left + 85, y); doc.setDrawColor(230, 226, 214); doc.line(left, y + needed - 3.2, pageW - 5, y + needed - 3.2); y += needed; }
+  heading("Advanced learner analytics"); doc.setFontSize(7.5); for (const item of analytics.insights) { const detail = doc.splitTextToSize(item.detail, pageW - left - 90) as string[]; const needed = Math.max(5, detail.length * 3.8 + 1.5); if (y + needed > pageH - 10) { doc.addPage(); letterhead(1, 1); y = 35; } doc.setFont("helvetica", "bold"); doc.text(item.label, left, y); doc.text(item.value.slice(0, 30), left + 52, y); doc.setFont("helvetica", "normal"); doc.text(detail, left + 85, y); doc.setDrawColor(230, 226, 214); doc.line(left, y + needed - 3.2, pageW - 5, y + needed - 3.2); y += needed; }
   heading("Term trend"); doc.setFontSize(8); doc.text(doc.splitTextToSize(analytics.trend || "No term results available.", pageW - left - 5) as string[], left, y); y += 8; heading("Learners needing review"); doc.text(doc.splitTextToSize(analytics.review || "No learners currently fall below the intervention threshold.", pageW - left - 5) as string[], left, y);
 }

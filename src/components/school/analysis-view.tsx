@@ -6,10 +6,11 @@ import { btnGhost, errText, inputClass } from "@/components/school/gate";
 import { logoDataUrl } from "@/lib/school/brand";
 import { writeXlsxFromMatrix } from "@/lib/school/sheet";
 import { downloadMeritListPdf, downloadSubjectLevelMeritListPdf } from "@/lib/school/pdf";
+import { saveProfile } from "@/lib/school/api";
 import { PeriodBar, useSchoolPeriod } from "@/components/school/period-bar";
 import { bandFor, buildBoards, decorate, fmt, meanOf, periodMarks, sortByPerformance, type Decorated, learnersForYear } from "@/lib/school/model";
 
-export function AnalysisView({ ws, flash }: Gate) {
+export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
   const subjects = [...ws.subjects].sort((a, b) => a.sort - b.sort);
   const canDownload = canActorAccess(ws.roleAccess, ws.me.role, "analysis", "download");
   const allExams = [...ws.exams].sort((a, b) => a.sort - b.sort);
@@ -24,6 +25,7 @@ export function AnalysisView({ ws, flash }: Gate) {
   const [levelFilter, setLevelFilter] = useState("all");
   const [rankSort, setRankSort] = useState<"performance" | "name" | "roll">("performance");
   const [showAdmission, setShowAdmission] = useState(true);
+  const [gradeAnalysisShowPosition, setGradeAnalysisShowPosition] = useState(ws.profile.gradeAnalysisShowPosition !== false);
   const grade = ws.grades.find((item) => item.id === gradeId);
   const yearLearners = useMemo(() => learnersForYear(ws, period.yearId), [ws, period.yearId]);
   const gradeIds = useMemo(() => new Set(yearLearners.filter((learner) => learner.gradeId === gradeId).map((learner) => learner.id)), [yearLearners, gradeId]);
@@ -31,6 +33,24 @@ export function AnalysisView({ ws, flash }: Gate) {
   const marksForGrade = period.marks.filter((mark) => gradeIds.has(mark.learnerId) && (!mark.gradeId || mark.gradeId === gradeId));
   const decorated = useMemo(() => sortByPerformance(decorate(buildBoards(learners, marksForGrade, subjects, exams, ws.bands), ws.streams, exams)), [learners, marksForGrade, subjects, exams, ws.bands, ws.streams]);
   const gradeDecorated = useMemo(() => decorate(buildBoards(yearLearners.filter((learner) => learner.gradeId === gradeId), marksForGrade, subjects, exams, ws.bands), ws.streams, exams), [yearLearners, gradeId, marksForGrade, subjects, exams, ws.bands, ws.streams]);
+  const gradeWiseRows = useMemo(() => {
+    const rows = ws.grades.map((item) => {
+      const group = yearLearners.filter((learner) => learner.gradeId === item.id);
+      const ids = new Set(group.map((learner) => learner.id));
+      const marks = period.marks.filter((mark) => ids.has(mark.learnerId) && (!mark.gradeId || mark.gradeId === item.id));
+      const board = decorate(buildBoards(group, marks, subjects, exams, ws.bands), ws.streams, exams);
+      const scores = board.map((row) => mode === "avg" ? row.avgMean : row.means[mode]).filter((value): value is number => value != null);
+      const leaders = [...board].filter((row) => (mode === "avg" ? row.avgMean : row.means[mode]) != null).sort((a, b) => ((mode === "avg" ? b.avgMean : b.means[mode]) ?? -1) - ((mode === "avg" ? a.avgMean : a.means[mode]) ?? -1) || a.learner.fullName.localeCompare(b.learner.fullName));
+      const entered = board.reduce((sum, row) => sum + row.cells.reduce((cellSum, cell) => cellSum + exams.filter((exam) => cell.byExam[exam.id] != null).length, 0), 0);
+      const expected = group.length * subjects.length * exams.length;
+      const passCount = scores.filter((score) => score >= 50).length;
+      return { id: item.id, name: item.name, mean: meanOf(scores), learnerCount: group.length, coverage: expected ? Math.round(entered / expected * 100) : 0, passRate: scores.length ? Math.round(passCount / scores.length * 100) : null, highAchievers: scores.filter((score) => score >= 80).length, topLearner: leaders[0]?.learner.fullName ?? "—", topScore: leaders[0] ? (mode === "avg" ? leaders[0].avgMean : leaders[0].means[mode]) : null };
+    });
+    const ranked = [...rows].filter((row) => row.mean != null).sort((a, b) => (b.mean ?? -1) - (a.mean ?? -1) || a.name.localeCompare(b.name));
+    return rows.map((row) => ({ ...row, position: row.mean == null ? null : (ranked.findIndex((item) => item.mean === row.mean) + 1), outOf: ranked.length }));
+  }, [ws.grades, ws.streams, yearLearners, period.marks, subjects, exams, ws.bands, mode]);
+  const bestGrade = gradeWiseRows.filter((row) => row.mean != null).sort((a, b) => (b.mean ?? -1) - (a.mean ?? -1))[0];
+  const recordedGradeMeans = gradeWiseRows.map((row) => row.mean).filter((value): value is number => value != null);
 
   function valueOf(row: Decorated) {
     if (mode === "avg" || !exams.some((exam) => exam.id === mode)) return row.avgMean;
@@ -101,6 +121,32 @@ export function AnalysisView({ ws, flash }: Gate) {
   const meritPeriod = `${ws.terms.find((item) => item.id === period.termId)?.name ?? ws.profile.termName} · ${ws.years.find((item) => item.id === period.yearId)?.name ?? ws.profile.academicYear}`;
   const [pdfWithAnalytics, setPdfWithAnalytics] = useState(true);
   const [pdfBusy, setPdfBusy] = useState(false);
+
+  async function saveGradeAnalysisSettings() {
+    try {
+      await saveProfile({ data: { ...ws.profile, gradeAnalysisShowPosition } });
+      flash("Grade analysis download setting saved.");
+      await refreshWorkspace();
+    } catch (error) { flash(errText(error), true); }
+  }
+
+  function downloadGradeAnalysis() {
+    const csvCell = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""').replaceAll("\r", " ").replaceAll("\n", " ")}"`;
+    const header = ["Grade", ...(gradeAnalysisShowPosition ? ["Position"] : []), "Learners", "Mean", "Pass rate", "Marks coverage", "High achievers", "Top learner", "Top score"];
+    const lines = gradeWiseRows.map((row) => [row.name, ...(gradeAnalysisShowPosition ? [row.mean == null ? "—" : `${row.position} of ${row.outOf}`] : []), row.learnerCount, fmt(row.mean), row.passRate == null ? "—" : `${row.passRate}%`, `${row.coverage}%`, row.highAchievers, row.topLearner, fmt(row.topScore)].map(csvCell).join(","));
+    const metadata = [["School", ws.profile.name], ["Report", "GRADE-WISE PERFORMANCE ANALYSIS"], ["Period", meritPeriod], ["Best grade", bestGrade ? `${bestGrade.name} (${bestGrade.position} of ${bestGrade.outOf})` : "—"]].map((row) => row.map(csvCell).join(","));
+    const blob = new Blob(["\uFEFF" + [header.map(csvCell).join(","), ...lines, ...metadata].join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
+    const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `grade-wise-analysis-${period.yearId}-${period.termId}.csv`; link.click(); URL.revokeObjectURL(link.href);
+    flash("Grade-wise analysis downloaded.");
+  }
+
+  function downloadGradeAnalysisExcel() {
+    const rows = [[ws.profile.name.toUpperCase()], [`P.O. BOX ${ws.profile.poBox} · ${ws.profile.location}`], ["GRADE-WISE PERFORMANCE ANALYSIS"], [meritPeriod], [], ["Grade", ...(gradeAnalysisShowPosition ? ["Position"] : []), "Learners", "Mean", "Pass rate", "Marks coverage", "High achievers", "Top learner", "Top score"], ...gradeWiseRows.map((row) => [row.name, ...(gradeAnalysisShowPosition ? [row.mean == null ? "—" : `${row.position} of ${row.outOf}`] : []), row.learnerCount, fmt(row.mean), row.passRate == null ? "—" : `${row.passRate}%`, `${row.coverage}%`, row.highAchievers, row.topLearner, fmt(row.topScore)]), [], ["BEST PERFORMING GRADE", bestGrade ? `${bestGrade.name} · ${fmt(bestGrade.mean)} · ${bestGrade.position} of ${bestGrade.outOf}` : "—"]];
+    const bytes = writeXlsxFromMatrix(rows, { sheetName: "Grade analysis", headerRow: 6, orientation: "landscape", logo: ws.profile.logoData || "/logo.png" });
+    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    const link = document.createElement("a"); link.href = url; link.download = `grade-wise-analysis-${period.yearId}-${period.termId}.xlsx`; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    flash("Grade-wise analysis Excel workbook downloaded.");
+  }
 
   function download() {
     const header = ["Position", "Roll", "Admission Number", "Name", "Gender", "Stream", ...subjects.map((subject) => subject.shortName), "Mean", "Level"];
@@ -417,25 +463,25 @@ export function AnalysisView({ ws, flash }: Gate) {
 
   return (
     <div className="analysis-print-area space-y-5">
-      <header className="analysis-school-header hidden grid-cols-[4.5rem_1fr_4.5rem] items-center gap-3 border-b-2 border-amber-500 pb-3 text-slate-900">
-        <img src={ws.profile.logoData || "/logo.png"} alt="School logo" className="h-16 w-16 object-contain" />
+      <header className="analysis-school-header hidden grid-cols-[3.5rem_1fr_3.5rem] items-center gap-2 border-b-2 border-amber-500 pb-2 text-slate-900">
+        <img src={ws.profile.logoData || "/logo.png"} alt="School logo" className="h-12 w-12 object-contain" />
         <div className="text-center">
-          <h1 className="text-xl font-bold uppercase">{ws.profile.name}</h1>
+          <h1 className="text-lg font-bold uppercase">{ws.profile.name}</h1>
           <p className="text-xs">P.O. BOX {ws.profile.poBox} · {ws.profile.location}</p>
           <p className="mt-1 text-xs"><strong>VISION:</strong> {ws.profile.vision}</p>
           <p className="text-xs"><strong>MISSION:</strong> {ws.profile.mission}</p>
-          <p className="mt-1 text-sm font-semibold"><strong>MOTTO:</strong> {ws.profile.motto}</p>
-          <p className="mt-1 text-sm font-bold">CLASS ANALYSIS / MERIT LIST — {grade?.name ?? "Class"}{streamId ? ` · ${ws.streams.find((item) => item.id === streamId)?.name ?? ""}` : " · All streams"}</p>
+          <p className="mt-1 text-xs font-semibold"><strong>MOTTO:</strong> {ws.profile.motto}</p>
+          <p className="mt-1 text-xs font-bold">CLASS ANALYSIS / MERIT LIST — {grade?.name ?? "Class"}{streamId ? ` · ${ws.streams.find((item) => item.id === streamId)?.name ?? ""}` : " · All streams"}</p>
           <p className="text-xs">{ws.terms.find((item) => item.id === period.termId)?.name ?? ws.profile.termName} · {ws.years.find((item) => item.id === period.yearId)?.name ?? ws.profile.academicYear}</p>
         </div>
-        <img src={ws.profile.logoData || "/logo.png"} alt="School logo" className="h-16 w-16 object-contain" />
+        <img src={ws.profile.logoData || "/logo.png"} alt="School logo" className="h-12 w-12 object-contain" />
       </header>
       <header className="no-print flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-serif text-3xl text-navy">Analysis</h1>
           <p className="text-sm text-muted">Merit order for one year and term. Compare CAT 1, CAT 2, or the average, and see the other terms beside it.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={pdfWithAnalytics} onChange={(event) => setPdfWithAnalytics(event.target.checked)} />Include graphs and advanced analytics in PDF</label>{canDownload ? <><button className={btnGhost} type="button" onClick={download}>Download merit list (CSV)</button><button className={btnGhost} type="button" onClick={() => void downloadExcel()}>Download merit list (Excel)</button><button className={btnGhost} type="button" disabled={pdfBusy} onClick={downloadPdf}>{pdfBusy ? "Preparing PDF…" : "Download merit list (PDF)"}</button><button className={btnGhost} type="button" disabled={pdfBusy || !ranked.length} onClick={downloadPointsPdf}>{pdfBusy ? "Preparing PDF…" : "Download points merit list (PDF)"}</button><button className={btnGhost} type="button" disabled={pdfBusy || !ranked.length} onClick={downloadSubjectLevelsPdf}>{pdfBusy ? "Preparing PDF…" : "Download subject levels (landscape PDF)"}</button></> : null}<button className={btnGhost} type="button" onClick={() => { flash("Print dialog opened for the class analysis."); window.print(); }}>Print analysis</button></div>
+        <div className="flex flex-wrap items-center gap-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={pdfWithAnalytics} onChange={(event) => setPdfWithAnalytics(event.target.checked)} />Include graphs and advanced analytics in PDF</label>{canDownload ? <><button className={btnGhost} type="button" onClick={download}>Download merit list (CSV)</button><button className={btnGhost} type="button" onClick={downloadGradeAnalysis}>Download grade analysis (CSV)</button><button className={btnGhost} type="button" onClick={downloadGradeAnalysisExcel}>Download grade analysis (Excel)</button><button className={btnGhost} type="button" onClick={() => void downloadExcel()}>Download merit list (Excel)</button><button className={btnGhost} type="button" disabled={pdfBusy} onClick={downloadPdf}>{pdfBusy ? "Preparing PDF…" : "Download merit list (PDF)"}</button><button className={btnGhost} type="button" disabled={pdfBusy || !ranked.length} onClick={downloadPointsPdf}>{pdfBusy ? "Preparing PDF…" : "Download points merit list (PDF)"}</button><button className={btnGhost} type="button" disabled={pdfBusy || !ranked.length} onClick={downloadSubjectLevelsPdf}>{pdfBusy ? "Preparing PDF…" : "Download subject levels (landscape PDF)"}</button></> : null}<button className={btnGhost} type="button" onClick={() => { flash("Print dialog opened for the class analysis."); window.print(); }}>Print analysis</button></div>
       </header>
       <div className="no-print"><PeriodBar ws={ws} yearId={period.yearId} termId={period.termId} onYear={period.setYearId} onTerm={period.setTermId} gradeId={gradeId} onGrade={(id) => { setGradeId(id); setStreamId(""); }} /></div>
       <div className="grid gap-2 sm:grid-cols-3">
@@ -484,6 +530,11 @@ export function AnalysisView({ ws, flash }: Gate) {
         <Info label="Top learner" value={ranked[0]?.learner.fullName ?? "—"} hint={ranked[0] ? fmt(valueOf(ranked[0])) : ""} />
         <Info label="Top stream" value={bestStream?.name ?? "—"} hint={bestStream ? fmt(bestStream.mean) : ""} />
         <Info label="Girls / boys" value={`${fmt(girls)} / ${fmt(boys)}`} />
+      </section>
+      <section className="rounded-md border border-line bg-card p-4 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-serif text-xl text-navy">Grade-wise performance analysis</h2><p className="text-sm text-muted">All streams are combined for each grade in the selected year, term and assessment view.</p></div><div className="flex flex-wrap gap-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={gradeAnalysisShowPosition} onChange={(event) => setGradeAnalysisShowPosition(event.target.checked)} />Include grade position in downloaded analysis</label><button className={btnGhost} type="button" onClick={() => void saveGradeAnalysisSettings()}>Save grade analysis setting</button></div></div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Info label="Best-performing grade" value={bestGrade?.name ?? "—"} hint={bestGrade ? `${fmt(bestGrade.mean)} mean · ${bestGrade.position} of ${bestGrade.outOf}` : "No recorded grade results"} /><Info label="Grade position" value={bestGrade ? `${bestGrade.position} of ${bestGrade.outOf}` : "—"} hint="Ranked by grade mean" /><Info label="Mean spread" value={fmt(recordedGradeMeans.length ? Math.max(...recordedGradeMeans) - Math.min(...recordedGradeMeans) : null)} hint="Difference between strongest and weakest recorded grade" /><Info label="Learners covered" value={String(gradeWiseRows.reduce((sum, row) => sum + row.learnerCount, 0))} hint="Active learners in this academic year" /></div>
+        <div className="overflow-x-auto"><table className="w-full min-w-[58rem] text-left text-sm"><thead className="bg-paper text-xs uppercase text-muted"><tr><th className="px-2 py-2">Grade</th><th className="px-2 py-2">Position</th><th className="px-2 py-2">Learners</th><th className="px-2 py-2">Mean</th><th className="px-2 py-2">Pass rate</th><th className="px-2 py-2">Marks coverage</th><th className="px-2 py-2">High achievers</th><th className="px-2 py-2">Top learner</th></tr></thead><tbody>{gradeWiseRows.map((row) => <tr key={row.id} className="border-t border-line"><td className="px-2 py-2 font-semibold">{row.name}</td><td className="px-2 py-2">{row.position == null ? "—" : `${row.position} of ${row.outOf}`}</td><td className="px-2 py-2">{row.learnerCount}</td><td className="px-2 py-2 font-semibold">{fmt(row.mean)}</td><td className="px-2 py-2">{row.passRate == null ? "—" : `${row.passRate}%`}</td><td className="px-2 py-2">{row.coverage}%</td><td className="px-2 py-2">{row.highAchievers}</td><td className="px-2 py-2">{row.topLearner}{row.topScore == null ? "" : ` (${fmt(row.topScore)})`}</td></tr>)}</tbody></table></div>
       </section>
       <section className="grid gap-4 lg:grid-cols-2">
         <Chart title="Subject means" data={subjectChart} />
