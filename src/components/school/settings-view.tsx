@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import type { Gate } from "@/components/school/gate";
 import { btnClass, btnGhost, errText, inputClass } from "@/components/school/gate";
 import type { AppearancePalette, Band, Profile, Workspace } from "@/lib/school/model";
@@ -15,6 +16,28 @@ import { AdminAutomationCards } from "@/components/school/admin-automation-cards
 import { SchoolLogo } from "@/components/school/logo";
 
 export function SettingsView({ ws, refresh, flash, onWelcomeChange }: Gate) {
+  const [manualBackupFormat, setManualBackupFormat] = useState<"zip" | "json">("zip");
+
+  async function downloadManualBackup() {
+    try {
+      const backup = await exportSchoolBackup();
+      const json = JSON.stringify(backup, null, 2);
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const jsonName = `kiwanja-school-backup-${dateStamp}.json`;
+      const isZip = manualBackupFormat === "zip";
+      const blob = isZip
+        ? new Blob([zipSync({ [jsonName]: strToU8(json) })], { type: "application/zip" })
+        : new Blob([json], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = isZip ? `kiwanja-school-backup-${dateStamp}.zip` : jsonName;
+      link.click();
+      URL.revokeObjectURL(url);
+      flash(`School records ${isZip ? "ZIP" : "JSON"} backup downloaded successfully. Store it somewhere private.`);
+    } catch (error) { flash(errText(error), true); }
+  }
+
   return (
     <div className="max-w-4xl space-y-6">
       <header>
@@ -26,19 +49,7 @@ export function SettingsView({ ws, refresh, flash, onWelcomeChange }: Gate) {
       {isAdmin(ws.me.role) ? <section className="rounded-xl border border-sky-200 bg-gradient-to-r from-sky-50 to-indigo-50 p-4">
         <h2 className="font-serif text-xl text-navy">School records backup</h2>
         <p className="mt-1 text-sm text-muted">Export school settings, learner records, marks, years, terms, assignments and class-movement history. Daily snapshots are stored in the database; download separate copies for protection against database loss. Passwords and password hashes are excluded for security.</p>
-        <button className={btnClass + " mt-3"} type="button" onClick={async () => {
-          try {
-            const backup = await exportSchoolBackup();
-            const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = `kiwanja-school-backup-${new Date().toISOString().slice(0, 10)}.json`;
-            link.click();
-            URL.revokeObjectURL(url);
-            flash("School records backup downloaded successfully. Store it somewhere private.");
-          } catch (error) { flash(errText(error), true); }
-        }}>Download school backup</button>
+        <div className="mt-3 flex flex-wrap items-end gap-3"><label className="block text-sm font-semibold">Backup file format<select className={inputClass + " mt-1"} value={manualBackupFormat} onChange={(event) => setManualBackupFormat(event.target.value as "zip" | "json")}><option value="zip">ZIP (compressed, default)</option><option value="json">JSON (plain alternative)</option></select></label><button className={btnClass} type="button" onClick={() => void downloadManualBackup()}>Download {manualBackupFormat.toUpperCase()} backup</button></div>
         {ws.me.role === "super_admin" ? <RestoreBackupPanel flash={flash} refresh={refresh} /> : null}
       </section> : null}
       {ws.me.role === "super_admin" ? <RoleAccessCard ws={ws} flash={flash} refresh={refresh} /> : null}
@@ -133,6 +144,7 @@ function EmailBackupCard({ flash }: Pick<Gate, "flash">) {
   const [frequency, setFrequency] = useState<"daily" | "weekly" | "monthly">("weekly");
   const [recipients, setRecipients] = useState("brianndichi340@gmail.com");
   const [alsoOnManual, setAlsoOnManual] = useState(false);
+  const [backupFormat, setBackupFormat] = useState<"zip" | "json">("zip");
   const [lastEmailedAt, setLastEmailedAt] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -144,6 +156,7 @@ function EmailBackupCard({ flash }: Pick<Gate, "flash">) {
         setFrequency(data.frequency);
         setRecipients(data.recipients || "brianndichi340@gmail.com");
         setAlsoOnManual(data.alsoOnManual);
+        setBackupFormat(data.backupFormat || "zip");
         setLastEmailedAt(data.lastEmailedAt);
         setLoaded(true);
       })
@@ -156,7 +169,7 @@ function EmailBackupCard({ flash }: Pick<Gate, "flash">) {
     <section className="rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 p-4 space-y-3">
       <h2 className="font-serif text-xl text-navy">Automatic email backup</h2>
       <p className="text-sm text-muted">
-        In addition to the daily in-database snapshots, optionally email a full school-records backup (JSON attachment, passwords excluded) to one or more addresses.
+        In addition to the daily in-database snapshots, optionally email a full school-records backup (ZIP by default, with JSON as an alternative; passwords excluded) to one or more addresses.
         Requires <code className="text-xs">RESEND_API_KEY</code> and <code className="text-xs">EMAIL_FROM</code> on Vercel. Does not replace or disable the existing database backups.
       </p>
       <label className="flex items-center gap-2 text-sm">
@@ -182,6 +195,13 @@ function EmailBackupCard({ flash }: Pick<Gate, "flash">) {
         />
         <span className="mt-1 block text-xs text-muted">Separate multiple addresses with commas. Maximum 5.</span>
       </label>
+      <label className="block text-sm">
+        Automatic backup file format
+        <select className={inputClass + " mt-1"} value={backupFormat} onChange={(e) => setBackupFormat(e.target.value as "zip" | "json")} disabled={!enabled}>
+          <option value="zip">ZIP (compressed, default)</option>
+          <option value="json">JSON (plain alternative)</option>
+        </select>
+      </label>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={alsoOnManual} onChange={(e) => setAlsoOnManual(e.target.checked)} disabled={!enabled} />
         Also email a copy when an admin downloads a manual backup
@@ -198,7 +218,7 @@ function EmailBackupCard({ flash }: Pick<Gate, "flash">) {
         onClick={async () => {
           setBusy(true);
           try {
-            await saveEmailBackupSettings({ data: { enabled, frequency, recipients, alsoOnManual } });
+            await saveEmailBackupSettings({ data: { enabled, frequency, recipients, alsoOnManual, backupFormat } });
             flash("Automatic email backup settings saved.");
             const refreshed = await getEmailBackupSettings();
             setLastEmailedAt(refreshed.lastEmailedAt);
@@ -313,12 +333,12 @@ function RestoreBackupPanel({ flash, refresh }: Pick<Gate, "flash" | "refresh">)
       </div>
 
       <div className="rounded-lg border border-line bg-white/70 p-3 space-y-2">
-        <h4 className="text-sm font-semibold text-navy">2. Upload a JSON file</h4>
-        <p className="text-xs text-muted">Use a file from email, a previous download, or another machine.</p>
+        <h4 className="text-sm font-semibold text-navy">2. Upload a JSON or ZIP file</h4>
+        <p className="text-xs text-muted">Use a file from email, a previous download, or another machine. ZIP files are opened automatically.</p>
         <input
           className="block text-sm"
           type="file"
-          accept="application/json,.json"
+          accept="application/json,.json,application/zip,.zip"
           onChange={async (event) => {
             const file = event.target.files?.[0];
             if (!file) return;
@@ -327,7 +347,17 @@ function RestoreBackupPanel({ flash, refresh }: Pick<Gate, "flash" | "refresh">)
               return;
             }
             try {
-              setPayload(await file.text());
+              let text: string;
+              if (file.name.toLowerCase().endsWith(".zip") || file.type === "application/zip") {
+                const files = unzipSync(new Uint8Array(await file.arrayBuffer()));
+                const jsonEntry = Object.entries(files).find(([name]) => name.toLowerCase().endsWith(".json"));
+                if (!jsonEntry) throw new Error("The ZIP backup does not contain a JSON backup file.");
+                text = strFromU8(jsonEntry[1]);
+              } else {
+                text = await file.text();
+              }
+              if (text.length > 4_000_000) throw new Error("The extracted backup is larger than the 4 MB web-restore limit.");
+              setPayload(text);
               setSelectedDbId(null);
               setSourceLabel(`File: ${file.name}`);
               flash("Backup file loaded. Type RESTORE only when you are ready.");

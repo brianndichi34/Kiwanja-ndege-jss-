@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
+import { strToU8, zipSync } from "fflate";
 import { getSql, type Sql } from "@/lib/db";
 import type { AppearancePalette, Assignment, AvailabilityLevel, Band, ClassConstraint, Decorated, Exam, Grade, Learner, LessonRelation, MailItem, Mark, MarkControl, Me, Placement, Profile, ReportExtras, Role, StaffMember, Stream, Subject, SubjectConstraint, SubjectRemark, SubjectTeacherSlot, TeacherContract, TermAssessment, TermNote, TimetableAvailability, TimetableEntry, TimetablePeriod, TimetableRequirement, TimetableRoom, TimetableState, TimetableVersion, Workspace } from "@/lib/school/model";
 import { DEFAULT_APPEARANCE, isAdmin, buildBoards, decorate, can, canEditLearner, canEditMark, canManageTimetable } from "@/lib/school/model";
@@ -1520,6 +1521,7 @@ export type EmailBackupSettings = {
   frequency: "daily" | "weekly" | "monthly";
   recipients: string;
   alsoOnManual: boolean;
+  backupFormat: "zip" | "json";
   lastEmailedAt: string | null;
 };
 
@@ -1532,8 +1534,9 @@ export const getEmailBackupSettings = createServerFn({ method: "GET" }).handler(
     frequency: string;
     recipients: string;
     also_on_manual: boolean;
+    backup_format: string;
     last_emailed_at: string | null;
-  }>`select enabled, frequency, recipients, also_on_manual, last_emailed_at from email_backup_settings where id = 1`;
+  }>`select enabled, frequency, recipients, also_on_manual, backup_format, last_emailed_at from email_backup_settings where id = 1`;
   const row = rows[0];
   if (!row) {
     return {
@@ -1541,6 +1544,7 @@ export const getEmailBackupSettings = createServerFn({ method: "GET" }).handler(
       frequency: "weekly" as const,
       recipients: "brianndichi340@gmail.com",
       alsoOnManual: false,
+      backupFormat: "zip" as const,
       lastEmailedAt: null,
     };
   }
@@ -1550,16 +1554,18 @@ export const getEmailBackupSettings = createServerFn({ method: "GET" }).handler(
     frequency: freq,
     recipients: row.recipients || "brianndichi340@gmail.com",
     alsoOnManual: Boolean(row.also_on_manual),
+    backupFormat: row.backup_format === "json" ? "json" as const : "zip" as const,
     lastEmailedAt: row.last_emailed_at,
   };
 });
 
 export const saveEmailBackupSettings = createServerFn({ method: "POST" })
-  .validator((input: { enabled: boolean; frequency: "daily" | "weekly" | "monthly"; recipients: string; alsoOnManual: boolean }) => input)
+  .validator((input: { enabled: boolean; frequency: "daily" | "weekly" | "monthly"; recipients: string; alsoOnManual: boolean; backupFormat?: "zip" | "json" }) => input)
   .handler(async ({ data }) => {
     const me = await requireActor();
     if (!isTrueSuper(me)) throw new Error("Only the super admin can change automatic email backup settings.");
     const frequency = data.frequency === "daily" || data.frequency === "monthly" ? data.frequency : "weekly";
+    const backupFormat = data.backupFormat === "json" ? "json" : "zip";
     const recipients = (data.recipients || "")
       .split(/[,;\s]+/)
       .map((s) => s.trim().toLowerCase())
@@ -1568,13 +1574,14 @@ export const saveEmailBackupSettings = createServerFn({ method: "POST" })
       .join(", ");
     if (!recipients) throw new Error("Enter at least one valid email address (e.g. brianndichi340@gmail.com).");
     const sql = await getSql();
-    await sql`insert into email_backup_settings (id, enabled, frequency, recipients, also_on_manual, updated_at)
-      values (1, ${Boolean(data.enabled)}, ${frequency}, ${recipients}, ${Boolean(data.alsoOnManual)}, now())
+    await sql`insert into email_backup_settings (id, enabled, frequency, recipients, also_on_manual, backup_format, updated_at)
+      values (1, ${Boolean(data.enabled)}, ${frequency}, ${recipients}, ${Boolean(data.alsoOnManual)}, ${backupFormat}, now())
       on conflict (id) do update set
         enabled = ${Boolean(data.enabled)},
         frequency = ${frequency},
         recipients = ${recipients},
         also_on_manual = ${Boolean(data.alsoOnManual)},
+        backup_format = ${backupFormat},
         updated_at = now()`;
     return { ok: true };
   });
@@ -1596,7 +1603,7 @@ function alreadyEmailedToday(lastEmailedAt: string | null | undefined, now = new
 }
 
 /**
- * Email a school backup JSON to configured recipients when settings allow it.
+ * Email a school backup to configured recipients when settings allow it.
  * Never throws to the caller in a way that breaks cron or download; returns status.
  */
 export async function maybeEmailSchoolBackup(
@@ -1609,8 +1616,9 @@ export async function maybeEmailSchoolBackup(
     frequency: string;
     recipients: string;
     also_on_manual: boolean;
+    backup_format: string;
     last_emailed_at: string | null;
-  }>`select enabled, frequency, recipients, also_on_manual, last_emailed_at from email_backup_settings where id = 1`;
+  }>`select enabled, frequency, recipients, also_on_manual, backup_format, last_emailed_at from email_backup_settings where id = 1`;
   const settings = rows[0];
   if (!settings || !settings.enabled) return { emailed: false, reason: "disabled" };
   if (trigger === "manual" && !settings.also_on_manual) return { emailed: false, reason: "manual-off" };
@@ -1625,10 +1633,14 @@ export async function maybeEmailSchoolBackup(
   if (!recipients.length) return { emailed: false, reason: "no-recipients" };
 
   const json = JSON.stringify(payload, null, 2);
-  // Resend attachment content is base64
-  const content = Buffer.from(json, "utf8").toString("base64");
+  const format = settings.backup_format === "json" ? "json" : "zip";
   const dateStamp = new Date().toISOString().slice(0, 10);
-  const fileName = `kiwanja-school-backup-${dateStamp}.json`;
+  const jsonFileName = `kiwanja-school-backup-${dateStamp}.json`;
+  const zipFileName = `kiwanja-school-backup-${dateStamp}.zip`;
+  const fileName = format === "zip" ? zipFileName : jsonFileName;
+  const content = format === "zip"
+    ? Buffer.from(zipSync({ [jsonFileName]: strToU8(json) })).toString("base64")
+    : Buffer.from(json, "utf8").toString("base64");
   const subject = `Kiwanja Ndege JSS — automatic school backup (${dateStamp})`;
   const body = [
     "Kiwanja Ndege JSS Portal automatic backup",
@@ -1638,7 +1650,7 @@ export async function maybeEmailSchoolBackup(
     `Learners: ${payload.tables.learners?.length ?? 0}`,
     `Marks: ${payload.tables.marks?.length ?? 0}`,
     "",
-    "This file is a full school-records snapshot (passwords excluded).",
+    `Attached ${format.toUpperCase()} file is a full school-records snapshot (passwords excluded).`,
     "Store it securely. You can restore it from Settings → Restore backup.",
     "",
     "To change frequency or recipients, open Settings → Automatic email backup.",
