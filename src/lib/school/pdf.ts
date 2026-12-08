@@ -443,7 +443,11 @@ export async function downloadMarklist(options: {
   ];
   const rowHeight = options.subjectOnly ? 7 : 6.2;
   const firstRowY = headY + 6;
-  const pageCapacity = Math.max(1, Math.floor((pageH - 18 - firstRowY) / rowHeight) + 1);
+  // Keep the footer clear while using the available lower page area. The old
+  // 18 mm reserve left unused space on every page of a long Grade 8 roster.
+  const rowBottomOffset = options.subjectOnly ? 2 : 1.4;
+  const usableRowBottom = pageH - 15;
+  const pageCapacity = Math.max(1, Math.floor((usableRowBottom - firstRowY - rowBottomOffset) / rowHeight) + 1);
   const pages = chunkMarklistRows(rows, pageCapacity);
 
   function drawHeading(pageNumber: number) {
@@ -791,11 +795,6 @@ export async function downloadSubjectLevelMeritListPdf(options: {
   const subjectSections = options.subjects.length
     ? Array.from({ length: Math.ceil(options.subjects.length / subjectsPerSection) }, (_, index) => options.subjects.slice(index * subjectsPerSection, (index + 1) * subjectsPerSection))
     : [[]];
-  // Balance chunks so the final page does not contain a single learner.
-  // For example, 79 rows become 27 + 27 + 25 instead of 26 + 26 + 26 + 1.
-  const dataPageCount = Math.max(1, Math.ceil(options.rows.length / 30));
-  const rowsPerPage = Math.max(1, Math.ceil(options.rows.length / dataPageCount));
-
   function letterhead(sectionNumber: number, sectionCount: number) {
     doc.setFillColor(255, 252, 247);
     doc.rect(0, 0, pageW, 30, "F");
@@ -830,13 +829,15 @@ export async function downloadSubjectLevelMeritListPdf(options: {
     const widths = [...identityWidths.slice(0, 5), ...section.map(() => subjectWidth), ...identityWidths.slice(5)];
     const heads = ["POS", "NO.", "ADM NO.", "LEARNER", "STREAM", ...section.map((subject) => (subject.shortName || subject.name).slice(0, 12)), "MEAN", "OVERALL"];
     const xPositions = widths.reduce<number[]>((positions, width, index) => [...positions, index === 0 ? left : positions[index - 1] + widths[index - 1]], []);
+    const tableTop = 35;
+    const rowHeight = 5.6;
+    const firstRowY = tableTop + 5.8;
+    const rowsPerPage = Math.max(1, Math.floor((pageH - 11 - firstRowY) / rowHeight) + 1);
     const pageChunks = options.rows.length ? Array.from({ length: Math.ceil(options.rows.length / rowsPerPage) }, (_, index) => options.rows.slice(index * rowsPerPage, (index + 1) * rowsPerPage)) : [[]];
     pageChunks.forEach((pageRows, pageIndex) => {
       if (!firstPage) doc.addPage();
       firstPage = false;
       letterhead(sectionIndex + 1, subjectSections.length);
-      const tableTop = 35;
-      const rowHeight = 5.6;
       doc.setFillColor(14, 42, 74);
       doc.rect(left, tableTop - 4.2, tableW, 6.2, "F");
       doc.setFont("helvetica", "bold");
