@@ -36,6 +36,14 @@ function tone(level: string | null): [number, number, number] {
   return [150, 45, 45];
 }
 
+function rowsThatFit(pageHeight: number, firstRowY: number, rowHeight: number, rowBottomOffset: number) {
+  // Derive the footer reserve from the page height so portrait and landscape
+  // documents use the space available to their selected orientation.
+  const footerReserve = Math.max(11, pageHeight * 0.055);
+  const usableBottom = pageHeight - footerReserve;
+  return Math.max(1, Math.floor((usableBottom - firstRowY - rowBottomOffset) / rowHeight) + 1);
+}
+
 export async function downloadReportPdf(fileName: string, pages: DrawInput[], orientation: "landscape" | "portrait" = "landscape") {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ orientation, unit: "mm", format: "a4", compress: true, putOnlyUsedFonts: true });
@@ -443,11 +451,8 @@ export async function downloadMarklist(options: {
   ];
   const rowHeight = options.subjectOnly ? 7 : 6.2;
   const firstRowY = headY + 6;
-  // Keep the footer clear while using the available lower page area. The old
-  // 18 mm reserve left unused space on every page of a long Grade 8 roster.
   const rowBottomOffset = options.subjectOnly ? 2 : 1.4;
-  const usableRowBottom = pageH - 15;
-  const pageCapacity = Math.max(1, Math.floor((usableRowBottom - firstRowY - rowBottomOffset) / rowHeight) + 1);
+  const pageCapacity = rowsThatFit(pageH, firstRowY, rowHeight, rowBottomOffset);
   const pages = chunkMarklistRows(rows, pageCapacity);
 
   function drawHeading(pageNumber: number) {
@@ -832,7 +837,7 @@ export async function downloadSubjectLevelMeritListPdf(options: {
     const tableTop = 35;
     const rowHeight = 5.6;
     const firstRowY = tableTop + 5.8;
-    const rowsPerPage = Math.max(1, Math.floor((pageH - 11 - firstRowY) / rowHeight) + 1);
+    const rowsPerPage = rowsThatFit(pageH, firstRowY, rowHeight, 0);
     const pageChunks = options.rows.length ? Array.from({ length: Math.ceil(options.rows.length / rowsPerPage) }, (_, index) => options.rows.slice(index * rowsPerPage, (index + 1) * rowsPerPage)) : [[]];
     pageChunks.forEach((pageRows, pageIndex) => {
       if (!firstPage) doc.addPage();
