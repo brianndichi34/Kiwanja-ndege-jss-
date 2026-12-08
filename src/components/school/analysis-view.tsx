@@ -493,10 +493,10 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
         ))}
       </div>
       <div className="no-print flex flex-wrap gap-2">
-        <select className={inputClass} value={gradeId} onChange={(event) => { setGradeId(event.target.value); setStreamId(""); }}>
+        <select aria-label="Analysis grade" className={inputClass} value={gradeId} onChange={(event) => { setGradeId(event.target.value); setStreamId(""); }}>
           {ws.grades.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
-        <select className={inputClass} value={streamId} onChange={(event) => setStreamId(event.target.value)}>
+        <select aria-label="Analysis stream" className={inputClass} value={streamId} onChange={(event) => setStreamId(event.target.value)}>
           <option value="">All streams</option>
           {streams.map((stream) => <option key={stream.id} value={stream.id}>{stream.name}</option>)}
         </select>
@@ -589,7 +589,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
           <div><h3 className="font-semibold text-navy">Term trend snapshot</h3><p className="mt-2 text-sm text-muted">{trend || "No term results available."}</p><h3 className="mt-4 font-semibold text-navy">Learners needing review</h3><p className="mt-1 text-sm">{atRisk.slice(0, 8).map((row) => `${row.learner.fullName} (${fmt(row.avgMean)})`).join(" · ") || "No learners currently fall below the intervention threshold."}</p></div>
         </div>
       </section>
-      <div className="overflow-x-auto rounded-md border border-line bg-card">
+      <div data-testid="analysis-merit-list" data-learner-count={ranked.length} data-total-learner-count={rankedAll.length} className="overflow-x-auto rounded-md border border-line bg-card">
         <table className="w-full min-w-[48rem] text-left text-sm">
           <thead className="bg-paper text-xs uppercase tracking-wide text-muted">
             <tr>
@@ -602,7 +602,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
             {ranked.map((row) => {
               const score = valueOf(row);
               return (
-                <tr key={row.learner.id} className="border-t border-line">
+                <tr data-testid="analysis-learner" key={row.learner.id} className="border-t border-line">
                   <td className="px-2 py-1.5 font-semibold">{rankOf(row)}</td>
                   <td className="px-2 py-1.5">{row.learner.roll}</td>
                   {showAdmission && <td className="px-2 py-1.5 font-medium">{row.learner.admissionNumber || "—"}</td>}

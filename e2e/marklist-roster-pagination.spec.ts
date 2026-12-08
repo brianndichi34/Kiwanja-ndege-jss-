@@ -43,4 +43,33 @@ test.describe("Marklists learner roster", () => {
     // This assertion makes a regression to an artificial first-20 limit fail loudly.
     expect(largestRoster).toBeGreaterThan(20);
   });
+
+  test("Analysis merit list renders every learner, including learners beyond position 20", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/portal?view=analysis");
+
+    const list = page.getByTestId("analysis-merit-list");
+    await expect(list).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Analysis" })).toBeVisible();
+
+    const gradeSelect = page.getByLabel("Analysis grade");
+    const gradeValues = await gradeSelect.locator("option").evaluateAll((options) =>
+      options.map((option) => (option as HTMLOptionElement).value),
+    );
+
+    let largestRoster = 0;
+    for (const gradeValue of gradeValues) {
+      await gradeSelect.selectOption(gradeValue);
+      const expectedCount = Number(await list.getAttribute("data-learner-count"));
+      const totalCount = Number(await list.getAttribute("data-total-learner-count"));
+      const renderedCount = await list.getByTestId("analysis-learner").count();
+      expect(renderedCount).toBe(expectedCount);
+      expect(expectedCount).toBe(totalCount);
+      largestRoster = Math.max(largestRoster, expectedCount);
+    }
+
+    // The seeded school data includes a grade with more than one page of learners.
+    // This assertion makes a regression to an artificial first-20 limit fail loudly.
+    expect(largestRoster).toBeGreaterThan(20);
+  });
 });
