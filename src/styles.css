@@ -509,8 +509,11 @@ html[data-portal-accent-motion="off"] .portal-animated-background::before, html[
 .download-overlay-card { pointer-events: auto; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .7rem; width: min(100%, 30rem); border: 1px solid rgba(14,42,74,.18); border-top: 3px solid var(--color-brass); border-radius: .65rem; background: color-mix(in srgb, var(--color-card) 96%, white); padding: .65rem .75rem; box-shadow: 0 14px 35px rgba(4,16,35,.2); }
 .download-overlay-icon { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 999px; background: linear-gradient(135deg, var(--color-navy), var(--color-info)); }
 .download-overlay-icon span { width: .75rem; height: .75rem; border: 2px solid rgba(255,255,255,.5); border-top-color: white; border-radius: 999px; animation: download-spin .8s linear infinite; }
+.download-overlay-complete .download-overlay-icon { background: var(--color-good); }
+.download-overlay-complete .download-overlay-icon span { display: grid; width: auto; height: auto; border: 0; color: white; font-size: 1.1rem; font-weight: 800; line-height: 1; animation: none; }
 .download-overlay-kicker { margin: 0; color: var(--color-muted); font-size: .58rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
 .download-overlay-message { margin: .1rem 0 .35rem; color: var(--color-navy); font-size: .82rem; font-weight: 700; }
+.download-overlay-file { overflow: hidden; margin: 0 0 .35rem; color: var(--color-muted); font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; }
 .download-overlay-track { height: .22rem; overflow: hidden; border-radius: 999px; background: rgba(14,42,74,.1); }
 .download-overlay-track span { display: block; width: 42%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--color-brass), var(--color-info)); animation: download-progress 1.35s ease-in-out infinite; }
 .download-overlay-close { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border: 0; border-radius: 999px; background: transparent; color: var(--color-muted); font-size: 1.25rem; line-height: 1; cursor: pointer; }

@@ -59,6 +59,7 @@ function PortalPage() {
   const [displaySettingsOpen, setDisplaySettingsOpen] = useState(false);
   const [displayEnhancements, setDisplayEnhancements] = useState<Record<string, boolean>>({ gradients: true, accents: true, shadows: true, rounded: true, stripes: true, focus: true, tapTargets: true, contrast: false, print: false, sticky: true, hover: true, status: true, ribbons: true, reportHighlights: true, animatedWelcome: true });
   const displayControlsRef = useRef<HTMLDivElement>(null);
+  const [pendingView, setPendingView] = useState<string | null>(null);
   const notificationBaseline = useRef<number | null>(null);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [notificationPopupCount, setNotificationPopupCount] = useState<number | null>(null);
@@ -155,6 +156,10 @@ function PortalPage() {
     };
   }, [displaySettingsOpen]);
 
+  useEffect(() => {
+    setPendingView(null);
+  }, [view]);
+
   const flash = useCallback((message: string, bad?: boolean) => {
     if (bad) {
       setError(message);
@@ -220,13 +225,16 @@ function PortalPage() {
             <button
               key={item}
               type="button"
-              className={`mb-1 flex h-11 w-full items-center rounded-md px-3 text-left text-sm ${current === item ? "bg-navy-2 text-brass-soft" : "text-paper/85"}`}
+              aria-current={current === item ? "page" : undefined}
+              aria-busy={pendingView === item}
+              className={`mb-1 flex h-11 w-full items-center rounded-md px-3 text-left text-sm ${current === item ? "bg-navy-2 text-brass-soft" : "text-paper/85"} ${pendingView === item ? "opacity-80" : ""}`}
               onClick={() => {
                 setOpen(false);
+                if (current !== item) setPendingView(item);
                 navigate({ to: "/portal", search: { view: item } });
               }}
             >
-              {LABELS[item] ?? item}
+              {pendingView === item ? "Opening…" : LABELS[item] ?? item}
             </button>
           ))}
         </nav>
@@ -254,7 +262,7 @@ function PortalPage() {
             {ws.profile.termName} {ws.profile.academicYear}
           </p>
           <div className="relative flex items-center gap-2" ref={displayControlsRef}>
-            <p className="hidden pr-1 text-sm font-medium sm:block">{LABELS[current]}</p>
+            <p className="hidden pr-1 text-sm font-medium sm:block" role="status" aria-live="polite">{pendingView ? `Opening ${LABELS[pendingView] ?? pendingView}…` : LABELS[current]}</p>
             <button type="button" className="relative inline-flex h-10 items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-3 text-xs font-semibold text-violet-900 shadow-sm" aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ""}`} title="Open notifications and messages" onClick={() => navigate({ to: "/portal", search: { view: "notifications" } })}>
               <Bell size={16} aria-hidden="true" /><span className="hidden sm:inline">Messages</span>{unreadNotifications ? <span className="grid min-w-5 place-items-center rounded-full bg-violet-700 px-1.5 py-0.5 text-[10px] text-white">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span> : null}
             </button>
