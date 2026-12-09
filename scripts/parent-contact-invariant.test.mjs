@@ -13,6 +13,7 @@ test("public parent form is above the report and includes required/optional fiel
   assert.match(card, /Parent name.*optional/i);
   assert.match(card, /Father/);
   assert.match(card, /Mother/);
+  assert.match(card, /Guardian/);
   assert.match(card, /readOnly/);
 });
 
@@ -20,6 +21,7 @@ test("public submission derives the learner from a validated report code", () =>
   assert.match(api, /export const submitPublicParentContact/);
   assert.match(api, /where public_code=\$\{code\} and status='active'/);
   assert.match(api, /insert into guardian_contacts/);
+  assert.match(api, /"guardian"/);
   assert.doesNotMatch(api.slice(api.indexOf("export const submitPublicParentContact"), api.indexOf("export const getParentContactSettings")), /data\.learnerId/);
 });
 

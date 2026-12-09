@@ -4,7 +4,7 @@ import { submitPublicParentContact } from "@/lib/school/api";
 export function PublicParentContact({ code, learnerName }: { code: string; learnerName: string }) {
   const [phone, setPhone] = useState("");
   const [parentName, setParentName] = useState("");
-  const [relationship, setRelationship] = useState<"" | "father" | "mother">("");
+  const [relationship, setRelationship] = useState<"" | "father" | "mother" | "guardian">("");
   const [website, setWebsite] = useState("");
   const [status, setStatus] = useState<"idle" | "busy" | "success" | "error">("idle");
   const [message, setMessage] = useState("");
@@ -49,7 +49,7 @@ export function PublicParentContact({ code, learnerName }: { code: string; learn
         </label>
         <label className="text-sm font-semibold text-navy">Relationship <span className="font-normal text-muted">(optional)</span>
           <select className="mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm" value={relationship} onChange={(event) => setRelationship(event.target.value as typeof relationship)}>
-            <option value="">Choose if you wish</option><option value="father">Father</option><option value="mother">Mother</option>
+            <option value="">Choose if you wish</option><option value="father">Father</option><option value="mother">Mother</option><option value="guardian">Guardian</option>
           </select>
         </label>
         <label className="hidden" aria-hidden="true">Website<input tabIndex={-1} autoComplete="off" value={website} onChange={(event) => setWebsite(event.target.value)} /></label>
