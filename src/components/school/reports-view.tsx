@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ReportSheet } from "@/components/school/report-sheet";
 import type { Gate } from "@/components/school/gate";
 import { btnClass, btnGhost, errText, inputClass } from "@/components/school/gate";
@@ -10,6 +10,8 @@ import { downloadReportPdf, qrFor } from "@/lib/school/pdf";
 import { buildReportExamChoices, chooseReportExams, filterReportMarksToGrade, remapMarksForReport, reportExamLabel } from "@/lib/school/report-period";
 import { saveTermNote } from "@/lib/school/api";
 import { canActorAccess } from "@/lib/school/role-access";
+
+const REPORT_DOWNLOAD_SETTINGS_KEY = "kiwanja-report-download-settings";
 
 export function ReportsView({ ws, flash, refresh }: Gate) {
   const canDownload = canActorAccess(ws.roleAccess, ws.me.role, "reports", "download");
@@ -30,10 +32,24 @@ export function ReportsView({ ws, flash, refresh }: Gate) {
   const [busy, setBusy] = useState(false);
   const [pdfOrientation, setPdfOrientation] = useState<"portrait" | "landscape">("landscape");
   const [includePublicLink, setIncludePublicLink] = useState(ws.profile.showQr);
+  const [downloadSettingsLoaded, setDownloadSettingsLoaded] = useState(false);
   const [downloadScope, setDownloadScope] = useState<"current" | "year" | "custom">("current");
   const [showTermNames, setShowTermNames] = useState(true);
   const [selectedExportTerms, setSelectedExportTerms] = useState<string[]>([period.termId]);
   const [selectedExportExamKeys, setSelectedExportExamKeys] = useState<string[]>(() => reportExamChoices.filter((choice) => choice.termId === period.termId).map((choice) => choice.key));
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(REPORT_DOWNLOAD_SETTINGS_KEY);
+      if (saved) {
+        const settings = JSON.parse(saved) as { includePublicLink?: unknown };
+        if (typeof settings.includePublicLink === "boolean") setIncludePublicLink(settings.includePublicLink);
+      }
+    } catch {
+      // Use the QR setting as the default when browser storage is unavailable.
+    } finally {
+      setDownloadSettingsLoaded(true);
+    }
+  }, []);
   const grade = ws.grades.find((item) => item.id === gradeId);
   const streams = ws.streams.filter((stream) => stream.gradeId === gradeId);
   const yearLearners = useMemo(() => learnersForYear(ws, period.yearId), [ws, period.yearId]);
@@ -203,6 +219,12 @@ export function ReportsView({ ws, flash, refresh }: Gate) {
         </select>
         <span className="text-xs text-muted">Applies to downloaded report-card PDFs.</span>
         <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={includePublicLink} onChange={(event) => setIncludePublicLink(event.target.checked)} />Include public report link</label>
+        <button className={btnClass + " px-3 py-1.5 text-sm"} type="button" disabled={!downloadSettingsLoaded} onClick={() => {
+          try {
+            window.localStorage.setItem(REPORT_DOWNLOAD_SETTINGS_KEY, JSON.stringify({ includePublicLink }));
+            flash("Report download settings saved.");
+          } catch { flash("Unable to save report download settings in this browser.", true); }
+        }}>Save download settings</button>
         <span className="basis-full text-xs text-muted">This option controls only the readable/clickable URL. QR-code printing remains controlled by the QR code setting above and is unchanged.</span>
       </div>
       <PeriodBar ws={ws} yearId={period.yearId} termId={period.termId} onYear={period.setYearId} onTerm={period.setTermId} />

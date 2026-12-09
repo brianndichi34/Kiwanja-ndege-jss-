@@ -10,6 +10,9 @@ test("report card dashboard exposes a download-only public link toggle", () => {
   assert.match(dashboard, /Include public report link<\/label>/);
   assert.match(dashboard, /This option controls only the readable\/clickable URL/);
   assert.match(dashboard, /publicLink: link/);
+  assert.match(dashboard, /Save download settings/);
+  assert.match(dashboard, /localStorage\.setItem\(REPORT_DOWNLOAD_SETTINGS_KEY/);
+  assert.match(dashboard, /localStorage\.getItem\(REPORT_DOWNLOAD_SETTINGS_KEY/);
 });
 
 test("PDF generation conditionally includes the public link and clickable annotation", () => {
