@@ -29,6 +29,7 @@ export function ReportsView({ ws, flash, refresh }: Gate) {
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [pdfOrientation, setPdfOrientation] = useState<"portrait" | "landscape">("landscape");
+  const [includePublicLink, setIncludePublicLink] = useState(ws.profile.showQr);
   const [downloadScope, setDownloadScope] = useState<"current" | "year" | "custom">("current");
   const [showTermNames, setShowTermNames] = useState(true);
   const [selectedExportTerms, setSelectedExportTerms] = useState<string[]>([period.termId]);
@@ -117,6 +118,8 @@ export function ReportsView({ ws, flash, refresh }: Gate) {
           closingDate: isCurrentTerm ? period.calendar?.closingDate ?? "" : "",
           openingDate: isCurrentTerm ? period.calendar?.openingDate ?? "" : "",
           title: isCurrentTerm ? period.calendar?.reportTitle : downloadScope === "year" ? "WHOLE YEAR REPORT" : "SELECTED TERMS REPORT",
+          publicLink: link,
+          includePublicLink,
           includeAllExams: !isCurrentTerm,
           extras: isCurrentTerm
             ? extrasFor(ws, row.learner, period.yearId, period.termId, subjects, exams)
@@ -180,7 +183,7 @@ export function ReportsView({ ws, flash, refresh }: Gate) {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-serif text-3xl text-navy">Report cards</h1>
-          <p className="text-sm text-muted">Print the year and term you choose. Each card carries the school logo and a QR code that opens that learner's report.</p>
+          <p className="text-sm text-muted">Print the year and term you choose. Downloaded cards can include each learner&apos;s public report link for easy sharing.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {canDownload ? <button className={btnGhost} type="button" disabled={!current} onClick={async () => {
@@ -199,6 +202,8 @@ export function ReportsView({ ws, flash, refresh }: Gate) {
           <option value="landscape">Landscape</option>
         </select>
         <span className="text-xs text-muted">Applies to downloaded report-card PDFs.</span>
+        <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={includePublicLink} onChange={(event) => setIncludePublicLink(event.target.checked)} />Include public report link</label>
+        <span className="basis-full text-xs text-muted">This option controls only the readable/clickable URL. QR-code printing remains controlled by the QR code setting above and is unchanged.</span>
       </div>
       <PeriodBar ws={ws} yearId={period.yearId} termId={period.termId} onYear={period.setYearId} onTerm={period.setTermId} />
       <section className="space-y-3 rounded-md border border-line bg-card p-4" aria-labelledby="report-download-options-title">

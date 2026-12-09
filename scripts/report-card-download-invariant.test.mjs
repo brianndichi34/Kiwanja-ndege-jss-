@@ -16,5 +16,5 @@ test("PDF generation conditionally includes the public link and clickable annota
   assert.match(pdf, /const includePublicLink = input\.includePublicLink \?\? profile\.showQr/);
   assert.match(pdf, /if \(profile\.showQr && qr\)/);
   assert.match(pdf, /if \(includePublicLink && input\.publicLink\)/);
-  assert.match(pdf, /doc\.link\(34, 81\.5, 150, 5, \{ url: input\.publicLink \}\)/);
+  assert.match(pdf, /doc\.link\(34, 75\.5, 150, 5, \{ url: input\.publicLink \}\)/);
 });
