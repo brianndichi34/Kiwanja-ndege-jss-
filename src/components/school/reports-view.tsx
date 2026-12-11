@@ -117,12 +117,11 @@ export function ReportsView({ ws, flash, refresh }: Gate) {
     setBusy(true);
     try {
       const logo = await logoDataUrl(ws.profile.logoData);
-      const pages = [];
-      for (const row of pack) {
+      const pages = await Promise.all(pack.map(async (row) => {
         const stream = ws.streams.find((item) => item.id === row.learner.streamId);
         const link = liveReportLink(ws.profile.publicBaseUrl, row.learner.publicCode);
-        const qr = ws.profile.showQr ? await qrFor(link) : "";
-        pages.push({
+        const qr = includePublicLink && ws.profile.showQr ? await qrFor(link) : "";
+        return {
           profile: exportProfile,
           grade,
           stream,
@@ -146,8 +145,8 @@ export function ReportsView({ ws, flash, refresh }: Gate) {
                 const extras = extrasFor(ws, row.learner, period.yearId, latestTermId, subjects, allExams);
                 return { ...extras, previousMean: null, termNote: null, customRemarks: {} };
               })(),
-        });
-      }
+        };
+      }));
       const name = which === "one"
         ? `${selectedRow?.learner.fullName ?? "report"}.pdf`
         : `${grade.name}-${streamId || "all"}-${downloadScope}-${yearName}-best-to-lowest.pdf`;

@@ -187,7 +187,7 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   doc.text(`GRADE:  ${grade.level}`, 168, 56);
   doc.text(`STREAM:  ${stream?.name ?? ""}`, 210, 56);
 
-  if (profile.showQr && qr) doc.addImage(qr, "PNG", 8, 55, 22, 22);
+  if (includePublicLink && qr) doc.addImage(qr, "PNG", 8, 55, 22, 22);
   doc.setFontSize(7.5);
   doc.text(`CLOSING DATE:   ${input.closingDate || profile.closingDate}`, 34, 64);
   doc.text(`OPENING DATE:   ${input.openingDate || profile.resumptionDate}`, 34, 70);
@@ -623,7 +623,7 @@ export async function downloadMarklist(options: {
 
 export async function qrFor(text: string) {
   const QR = (await import("qrcode")).default;
-  return QR.toDataURL(text, { margin: 0, width: 220, color: { dark: "#0e2a4a", light: "#ffffff" } });
+  return QR.toDataURL(text, { margin: 0, width: 128, color: { dark: "#0e2a4a", light: "#ffffff" } });
 }
 
 export type MeritPdfAnalytics = {
