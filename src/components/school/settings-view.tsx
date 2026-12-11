@@ -645,6 +645,8 @@ function ReportOptionsCard({ ws, flash, refresh }: Pick<Gate, "ws" | "flash" | "
   const [showPrevious, setShowPrevious] = useState(Boolean(ws.profile.showPreviousTerm));
   const [showAttendance, setShowAttendance] = useState(Boolean(ws.profile.showAttendance));
   const [showCustom, setShowCustom] = useState(Boolean(ws.profile.showCustomRemarks));
+  const [showStamp, setShowStamp] = useState(ws.profile.showStamp !== false);
+  const [stampPosition, setStampPosition] = useState<"lower_left" | "lower_middle" | "top_center">(ws.profile.stampPosition || "lower_middle");
   const missingInitials = [...new Map(ws.assignments
     .filter((assignment) => (assignment.kind === "subject_teacher" || assignment.kind === "hod") && assignment.subjectId)
     .map((assignment) => {
@@ -666,6 +668,8 @@ function ReportOptionsCard({ ws, flash, refresh }: Pick<Gate, "ws" | "flash" | "
         showPreviousTerm: showPrevious,
         showAttendance,
         showCustomRemarks: showCustom,
+        showStamp,
+        stampPosition,
       } });
       flash("Report layout saved."); await refresh();
     } catch (error) { flash(errText(error), true); }
@@ -689,7 +693,18 @@ function ReportOptionsCard({ ws, flash, refresh }: Pick<Gate, "ws" | "flash" | "
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showAttendance} onChange={(event) => setShowAttendance(event.target.checked)} /> Show attendance, conduct and the class-teacher comment</label>
     <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showCustom} onChange={(event) => setShowCustom(event.target.checked)} /> Use a teacher's own subject remark when one has been written</label>
     {missingInitials.length ? <p className="text-sm text-warn">These subject teachers have no initials yet, so nothing will appear after their subject remarks: {missingInitials.join(", ")}.</p> : null}
-    <button className={btnClass} type="submit">Save report layout</button>
+    <div className="rounded-md border border-dashed border-brass/60 bg-amber-50/50 p-3 space-y-2">
+      <div><h3 className="font-semibold text-navy">Downloaded report rubber stamp</h3><p className="text-xs text-muted">Show or hide the reserved stamp box on downloaded report cards. The school can stamp this area after printing.</p></div>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showStamp} onChange={(event) => setShowStamp(event.target.checked)} /> Show the rubber-stamp area</label>
+      <label className="block text-sm">Stamp position
+        <select className={inputClass + " mt-1 block w-full max-w-xs"} value={stampPosition} onChange={(event) => setStampPosition(event.target.value as "lower_left" | "lower_middle" | "top_center")}>
+          <option value="lower_middle">Lower middle (Mukuyu layout)</option>
+          <option value="lower_left">Lower left</option>
+          <option value="top_center">Top centre</option>
+        </select>
+      </label>
+    </div>
+    <button className={btnClass} type="submit">Save report layout and stamp settings</button>
   </form>;
 }
 

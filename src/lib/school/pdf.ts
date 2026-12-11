@@ -125,6 +125,25 @@ function paintLogo(doc: import("jspdf").jsPDF, logo: string, x: number, y: numbe
   }
 }
 
+function drawDownloadedStampArea(doc: import("jspdf").jsPDF, profile: Profile, foot: number, navy: [number, number, number]) {
+  if (profile.showStamp === false) return;
+  const position = profile.stampPosition || "lower_middle";
+  const box = position === "lower_left"
+    ? { x: 8, y: Math.min(foot + 3, 166) }
+    : position === "top_center"
+      ? { x: 118, y: 45 }
+      : { x: 164, y: Math.min(foot + 3, 166) };
+  doc.setDrawColor(...navy);
+  doc.setLineWidth(0.35);
+  doc.setLineDashPattern([1.2, 1.2], 0);
+  doc.rect(box.x, box.y, 60, 31);
+  doc.setLineDashPattern([], 0);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(5.8);
+  doc.setTextColor(...navy);
+  doc.text("OFFICIAL SCHOOL STAMP", box.x + 30, box.y + 16, { align: "center" });
+}
+
 function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   const { profile, grade, stream, subjects, bands, row, qr, logo } = input;
   const includePublicLink = input.includePublicLink ?? profile.showQr;
@@ -367,6 +386,8 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   }
   doc.setFont("helvetica", "normal");
   doc.text("PARENT'S SIGN  ______________________________", 8, 200);
+
+  drawDownloadedStampArea(doc, profile, foot, navy);
 
   doc.setDrawColor(...navy);
   doc.rect(214, foot + 2, 74, 32);

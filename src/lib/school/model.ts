@@ -74,6 +74,8 @@ export type Profile = {
   showPreviousTerm: boolean;
   showAttendance: boolean;
   showCustomRemarks: boolean;
+  showStamp?: boolean;
+  stampPosition?: "lower_left" | "lower_middle" | "top_center";
   term1Color?: string;
   term2Color?: string;
   term3Color?: string;

@@ -566,7 +566,7 @@ export const getWorkspace = createServerFn({ method: "GET" }).handler(async (): 
       report_exam_count as "reportExamCount", show_mark_levels as "showMarkLevels", show_mark_points as "showMarkPoints", show_teacher_initials as "showTeacherInitials",
       show_subject_teacher_initials as "showSubjectTeacherInitials", show_subject_rank as "showSubjectRank",
       show_subject_spotlight as "showSubjectSpotlight", show_previous_term as "showPreviousTerm",
-      show_attendance as "showAttendance", show_custom_remarks as "showCustomRemarks",
+      show_attendance as "showAttendance", show_custom_remarks as "showCustomRemarks", show_stamp as "showStamp", stamp_position as "stampPosition",
       color_t1 as "term1Color", color_t2 as "term2Color", color_t3 as "term3Color",
       whatsapp_group_enabled as "whatsappGroupEnabled", whatsapp_group_url as "whatsappGroupUrl", whatsapp_group_label as "whatsappGroupLabel"
     from school_profile where id = 1`;
@@ -750,6 +750,8 @@ export const saveProfile = createServerFn({ method: "POST" })
         show_chart = ${Boolean(data.showChart)},
         show_remarks = ${Boolean(data.showRemarks)},
         show_positions = ${Boolean(data.showPositions)},
+        show_stamp = ${Boolean(data.showStamp)},
+        stamp_position = ${["lower_left", "lower_middle", "top_center"].includes(data.stampPosition || "") ? data.stampPosition : "lower_middle"},
         grade_analysis_show_position = ${Boolean(data.gradeAnalysisShowPosition)},
         color_t1 = ${data.term1Color || "#1d4e89"}, color_t2 = ${data.term2Color || "#9a7430"}, color_t3 = ${data.term3Color || "#1f7a4d"},
         whatsapp_group_enabled = ${Boolean(data.whatsappGroupEnabled)}, whatsapp_group_url = ${data.whatsappGroupUrl.trim().slice(0, 500)}, whatsapp_group_label = ${data.whatsappGroupLabel.trim().slice(0, 100)}
@@ -1722,7 +1724,7 @@ export const restoreSchoolBackup = createServerFn({ method: "POST" })
     for (const row of t.exams ?? []) { await sql`insert into exams (id, name, code, sort) values (${text(row,"id")}, ${text(row,"name")}, ${text(row,"code")}, ${num(row,"sort")}) on conflict (id) do update set name = excluded.name, code = excluded.code, sort = excluded.sort`; restored.exams++; }
     for (const row of t.grading_bands ?? []) { await sql`insert into grading_bands (min_score, code, points, subject_remark, head_remark, class_remark) values (${num(row,"min_score")}, ${text(row,"code")}, ${num(row,"points")}, ${text(row,"subject_remark")}, ${text(row,"head_remark")}, ${text(row,"class_remark")}) on conflict (min_score) do update set code = excluded.code, points = excluded.points, subject_remark = excluded.subject_remark, head_remark = excluded.head_remark, class_remark = excluded.class_remark`; }
     const profile = (t.school_profile ?? [])[0];
-    if (profile) await sql`update school_profile set name=${text(profile,"name")}, po_box=${text(profile,"po_box")}, mission=${text(profile,"mission")}, vision=${text(profile,"vision")}, motto=${text(profile,"motto")}, head_teacher=${text(profile,"head_teacher")}, dos=${text(profile,"dos")}, location=${text(profile,"location")}, contact=${text(profile,"contact")}, email=${text(profile,"email")}, academic_year=${text(profile,"academic_year")}, term_name=${text(profile,"term_name")}, report_title=${text(profile,"report_title")}, closing_date=${text(profile,"closing_date")}, resumption_date=${text(profile,"resumption_date")}, cat_note=${text(profile,"cat_note")}, requirements=${text(profile,"requirements")}, greeting=${text(profile,"greeting")}, home_note=${text(profile,"home_note")}, public_base_url=${text(profile,"public_base_url")}, logo_data=${text(profile,"logo_data")}, active_year_id=${text(profile,"active_year_id")}, active_term_id=${text(profile,"active_term_id")}, show_qr=${bool(profile,"show_qr",true)}, show_chart=${bool(profile,"show_chart",true)}, show_remarks=${bool(profile,"show_remarks",true)}, show_positions=${bool(profile,"show_positions",true)}, grade_analysis_show_position=${bool(profile,"grade_analysis_show_position",true)}, report_exam_count=${num(profile,"report_exam_count",2)}, show_teacher_initials=${bool(profile,"show_teacher_initials")}, show_subject_teacher_initials=${bool(profile,"show_subject_teacher_initials")}, show_subject_rank=${bool(profile,"show_subject_rank")}, show_subject_spotlight=${bool(profile,"show_subject_spotlight")}, show_previous_term=${bool(profile,"show_previous_term")}, show_attendance=${bool(profile,"show_attendance")}, show_custom_remarks=${bool(profile,"show_custom_remarks")}, color_t1=${text(profile,"color_t1","#1d4e89")}, color_t2=${text(profile,"color_t2","#9a7430")}, color_t3=${text(profile,"color_t3","#1f7a4d")}, whatsapp_group_enabled=${bool(profile,"whatsapp_group_enabled")}, whatsapp_group_url=${text(profile,"whatsapp_group_url")}, whatsapp_group_label=${text(profile,"whatsapp_group_label")} where id=1`;
+    if (profile) await sql`update school_profile set name=${text(profile,"name")}, po_box=${text(profile,"po_box")}, mission=${text(profile,"mission")}, vision=${text(profile,"vision")}, motto=${text(profile,"motto")}, head_teacher=${text(profile,"head_teacher")}, dos=${text(profile,"dos")}, location=${text(profile,"location")}, contact=${text(profile,"contact")}, email=${text(profile,"email")}, academic_year=${text(profile,"academic_year")}, term_name=${text(profile,"term_name")}, report_title=${text(profile,"report_title")}, closing_date=${text(profile,"closing_date")}, resumption_date=${text(profile,"resumption_date")}, cat_note=${text(profile,"cat_note")}, requirements=${text(profile,"requirements")}, greeting=${text(profile,"greeting")}, home_note=${text(profile,"home_note")}, public_base_url=${text(profile,"public_base_url")}, logo_data=${text(profile,"logo_data")}, active_year_id=${text(profile,"active_year_id")}, active_term_id=${text(profile,"active_term_id")}, show_qr=${bool(profile,"show_qr",true)}, show_chart=${bool(profile,"show_chart",true)}, show_remarks=${bool(profile,"show_remarks",true)}, show_positions=${bool(profile,"show_positions",true)}, show_stamp=${bool(profile,"show_stamp",true)}, stamp_position=${["lower_left", "lower_middle", "top_center"].includes(String(profile["stamp_position"] ?? "")) ? String(profile["stamp_position"]) : "lower_middle"}, grade_analysis_show_position=${bool(profile,"grade_analysis_show_position",true)}, report_exam_count=${num(profile,"report_exam_count",2)}, show_teacher_initials=${bool(profile,"show_teacher_initials")}, show_subject_teacher_initials=${bool(profile,"show_subject_teacher_initials")}, show_subject_rank=${bool(profile,"show_subject_rank")}, show_subject_spotlight=${bool(profile,"show_subject_spotlight")}, show_previous_term=${bool(profile,"show_previous_term")}, show_attendance=${bool(profile,"show_attendance")}, show_custom_remarks=${bool(profile,"show_custom_remarks")}, color_t1=${text(profile,"color_t1","#1d4e89")}, color_t2=${text(profile,"color_t2","#9a7430")}, color_t3=${text(profile,"color_t3","#1f7a4d")}, whatsapp_group_enabled=${bool(profile,"whatsapp_group_enabled")}, whatsapp_group_url=${text(profile,"whatsapp_group_url")}, whatsapp_group_label=${text(profile,"whatsapp_group_label")} where id=1`;
     const welcome = (t.welcome_page ?? [])[0];
     if (welcome) await sql`update welcome_page set title=${text(welcome,"title","Kiwanja Ndege JSS")}, subtitle=${text(welcome,"subtitle","Learner Progress Portal")}, announcement=${text(welcome,"announcement")}, contact=${text(welcome,"contact")}, show_logo=${bool(welcome,"show_logo",true)}, logo_data=${text(welcome,"logo_data")}, background_start=${text(welcome,"background_start","#0e2a4a")}, background_end=${text(welcome,"background_end","#245b82")}, title_size=${num(welcome,"title_size",48)}, animated=${bool(welcome,"animated",true)}, music_enabled=${bool(welcome,"music_enabled")}, music_url=${text(welcome,"music_url")}, highlights=${text(welcome,"highlights")}, certification=${text(welcome,"certification","© 2026 Certified")}, footer_text=${text(welcome,"footer_text")}, appearance_json=${text(welcome,"appearance_json","{}")}, font_family=${text(welcome,"font_family","serif")}, animation_style=${text(welcome,"animation_style","aurora")}, intro_enabled=${bool(welcome,"intro_enabled",true)}, intro_variation=${text(welcome,"intro_variation","random")}, intro_duration_ms=${num(welcome,"intro_duration_ms",5200)}, intro_repeat_mode=${text(welcome,"intro_repeat_mode","once")}, intro_skip_enabled=${bool(welcome,"intro_skip_enabled",true)}, intro_revision=${num(welcome,"intro_revision",1)} where id=1`;
     for (const row of t.timetable_rooms ?? []) { await sql`insert into timetable_rooms (id, name, capacity, room_type, features, active) values (${text(row,"id")}, ${text(row,"name")}, ${num(row,"capacity")}, ${text(row,"room_type")}, ${text(row,"features")}, ${bool(row,"active",true)}) on conflict (id) do update set name=excluded.name, capacity=excluded.capacity, room_type=excluded.room_type, features=excluded.features, active=excluded.active`; restored.timetableRooms++; }
@@ -1993,7 +1995,7 @@ export const getPublicReport = createServerFn({ method: "POST" })
       showQr: boolean; showChart: boolean; showRemarks: boolean; showPositions: boolean; gradeAnalysisShowPosition: boolean;
       reportExamCount: number; showMarkLevels: boolean; showMarkPoints: boolean; showTeacherInitials: boolean;
       showSubjectTeacherInitials: boolean; showSubjectRank: boolean; showSubjectSpotlight: boolean;
-      showPreviousTerm: boolean; showAttendance: boolean; showCustomRemarks: boolean;
+      showPreviousTerm: boolean; showAttendance: boolean; showCustomRemarks: boolean; showStamp: boolean; stampPosition: "lower_left" | "lower_middle" | "top_center";
       term1Color: string; term2Color: string; term3Color: string; whatsappGroupEnabled: boolean; whatsappGroupUrl: string; whatsappGroupLabel: string;
     }>`
       select name, po_box as "poBox", mission, vision, motto, head_teacher as "headTeacher", dos,
@@ -2006,7 +2008,7 @@ export const getPublicReport = createServerFn({ method: "POST" })
         report_exam_count as "reportExamCount", show_mark_levels as "showMarkLevels", show_mark_points as "showMarkPoints", show_teacher_initials as "showTeacherInitials",
       show_subject_teacher_initials as "showSubjectTeacherInitials", show_subject_rank as "showSubjectRank",
       show_subject_spotlight as "showSubjectSpotlight", show_previous_term as "showPreviousTerm",
-      show_attendance as "showAttendance", show_custom_remarks as "showCustomRemarks",
+      show_attendance as "showAttendance", show_custom_remarks as "showCustomRemarks", show_stamp as "showStamp", stamp_position as "stampPosition",
         color_t1 as "term1Color", color_t2 as "term2Color", color_t3 as "term3Color", whatsapp_group_enabled as "whatsappGroupEnabled", whatsapp_group_url as "whatsappGroupUrl", whatsapp_group_label as "whatsappGroupLabel"
       from school_profile where id = 1`;
     const profile = profileRows[0];
@@ -2245,6 +2247,8 @@ export const saveReportOptions = createServerFn({ method: "POST" })
     showPreviousTerm?: boolean;
     showAttendance?: boolean;
     showCustomRemarks?: boolean;
+    showStamp?: boolean;
+    stampPosition?: string;
   }) => input)
   .handler(async ({ data }) => {
     const me = await requireActor();
@@ -2263,7 +2267,9 @@ export const saveReportOptions = createServerFn({ method: "POST" })
       show_subject_spotlight = ${Boolean(data.showSubjectSpotlight)},
       show_previous_term = ${Boolean(data.showPreviousTerm)},
       show_attendance = ${Boolean(data.showAttendance)},
-      show_custom_remarks = ${Boolean(data.showCustomRemarks)}
+      show_custom_remarks = ${Boolean(data.showCustomRemarks)},
+      show_stamp = ${data.showStamp !== false},
+      stamp_position = ${["lower_left", "lower_middle", "top_center"].includes(data.stampPosition || "") ? data.stampPosition : "lower_middle"}
       where id = 1`;
     return { ok: true };
   });
