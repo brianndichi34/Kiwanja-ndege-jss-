@@ -4364,9 +4364,13 @@ export const getSchoolServices = createServerFn({ method: "GET" })
     const subjects = await sql<{id:string;name:string}>`select id,name from subjects order by sort`;
     const allLibrary = await sql<{id:string;learnerId:string;learnerName:string;yearId:string;termId:string;gradeId:string;subjectId:string;bookTitle:string;referenceNo:string;dateBorrowed:string;dueDate:string|null;dateReturned:string|null;status:string;notes:string;returnCondition:string|null;returnNote:string;recordedBy:string|null;returnedBy:string|null}>`select b.id, b.learner_id as "learnerId", l.full_name as "learnerName", b.year_id as "yearId", b.term_id as "termId", b.grade_id as "gradeId", b.subject_id as "subjectId", b.book_title as "bookTitle", b.reference_no as "referenceNo", b.date_borrowed::text as "dateBorrowed", b.due_date::text as "dueDate", b.date_returned::text as "dateReturned", case when b.status='borrowed' and b.due_date < current_date then 'overdue' else b.status end as status, b.notes, b.return_condition as "returnCondition", b.return_note as "returnNote", b.recorded_by as "recordedBy", b.returned_by as "returnedBy" from library_loans b join learners l on l.id=b.learner_id order by case when b.status='borrowed' and b.due_date < current_date then 0 when b.status='borrowed' then 1 else 2 end, b.due_date nulls last, b.date_borrowed desc`;
     const library = allLibrary.filter((item) => learners.some((learner) => learner.id === item.learnerId) && (isAdmin(me.role) || me.role === "parent" || me.role === "student" || serviceCanStream(me, assignments, learners.find((learner) => learner.id === item.learnerId)!.streamId, item.subjectId)));
+    const groupRows = await sql<{id:string;gradeId:string;streamId:string;name:string;note:string}>`select id, grade_id as "gradeId", stream_id as "streamId", name, note from library_sitting_groups order by grade_id, stream_id, name`;
+    const groupMemberRows = await sql<{groupId:string;learnerId:string;seatOrder:number;responsible:boolean}>`select group_id as "groupId", learner_id as "learnerId", seat_order as "seatOrder", responsible from library_sitting_group_members order by seat_order, learner_id`;
+    const visibleStreams = new Set(classStreams.filter((stream) => isAdmin(me.role) || serviceCanStream(me, assignments, stream.id)).map((stream) => stream.id));
+    const libraryGroups = groupRows.filter((group) => visibleStreams.has(group.streamId) && learners.some((learner) => learner.gradeId === group.gradeId && learner.streamId === group.streamId)).map((group) => ({ ...group, members: groupMemberRows.filter((member) => member.groupId === group.id && learners.some((learner) => learner.id === member.learnerId)) }));
     const librarySettings = (await sql<{teacherDelete:boolean}>`select teachers_can_delete as "teacherDelete" from library_settings where id=1`)[0] ?? { teacherDelete: false };
     const canDeleteLibrary = isAdmin(me.role) || (me.role === "teacher" && librarySettings.teacherDelete);
-    return { date, me: { id: me.id, role: me.role, isDeputy: me.isDeputy }, learners, events, homework, homeworkProgress, attendance, library, guardianContacts, guardianLogs, emergencyProfiles, meetings, absences, supportEvents, audit, years, terms, subjects, streams: classStreams, assignments, canManage: isPowerful(me), canReviewLeave: isPowerful(me), canViewAudit: isPowerful(me), canViewSensitive: isAdmin(me.role) || me.role === "teacher", canViewParentContacts: canViewContacts, canManageLibrary: ["teacher", "admin", "super_admin"].includes(me.role), canDeleteLibrary, libraryTeacherDelete: librarySettings.teacherDelete, teachersCanViewParentContacts, adminsCanViewParentContacts: parentContactSettings.adminsCanView };
+    return { date, me: { id: me.id, role: me.role, isDeputy: me.isDeputy }, learners, events, homework, homeworkProgress, attendance, library, libraryGroups, guardianContacts, guardianLogs, emergencyProfiles, meetings, absences, supportEvents, audit, years, terms, subjects, streams: classStreams, assignments, canManage: isPowerful(me), canReviewLeave: isPowerful(me), canViewAudit: isPowerful(me), canViewSensitive: isAdmin(me.role) || me.role === "teacher", canViewParentContacts: canViewContacts, canManageLibrary: ["teacher", "admin", "super_admin"].includes(me.role), canDeleteLibrary, libraryTeacherDelete: librarySettings.teacherDelete, teachersCanViewParentContacts, adminsCanViewParentContacts: parentContactSettings.adminsCanView };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown database error";
       throw new Error(message.startsWith("School Services") ? message : `School Services could not load. ${message}`);
@@ -4426,6 +4430,50 @@ export const bulkSaveLibraryLoans = createServerFn({ method: "POST" }).validator
   }
   return { saved: rows.length };
 });
+
+export const saveLibrarySittingGroup = createServerFn({ method: "POST" })
+  .validator((input: { id?: string; gradeId: string; streamId: string; name: string; note?: string; learnerIds: string[]; responsibleLearnerId?: string | null }) => input)
+  .handler(async ({ data }) => {
+    const me = await requireActor();
+    if (!["teacher", "admin", "super_admin"].includes(me.role)) throw new Error("Only teachers and administrators can manage library sitting groups.");
+    const name = data.name.trim().slice(0, 80);
+    if (!name) throw new Error("Enter a group name.");
+    if (data.learnerIds.length > 100) throw new Error("A sitting group cannot contain more than 100 learners.");
+    const sql = await getSql();
+    const assignments = await serviceAssignments(sql, me);
+    const stream = (await sql<{ gradeId: string }>`select grade_id as "gradeId" from streams where id=${data.streamId}`)[0];
+    if (!stream || stream.gradeId !== data.gradeId || !serviceCanStream(me, assignments, data.streamId)) throw new Error("You do not have access to this class.");
+    const learnerIds = [...new Set(data.learnerIds)];
+    const rows = learnerIds.length ? await sql<{ id: string; gradeId: string; streamId: string }>`select id, grade_id as "gradeId", stream_id as "streamId" from learners where id = any(${learnerIds}) and status='active'` : [];
+    if (rows.length !== learnerIds.length || rows.some((row) => row.gradeId !== data.gradeId || row.streamId !== data.streamId)) throw new Error("All selected learners must belong to the chosen class.");
+    if (data.responsibleLearnerId && !learnerIds.includes(data.responsibleLearnerId)) throw new Error("The responsible learner must be a member of the group.");
+    const duplicate = await sql<{ id: string }>`select id from library_sitting_groups where grade_id=${data.gradeId} and stream_id=${data.streamId} and lower(name)=lower(${name}) and id <> ${data.id || ""} limit 1`;
+    if (duplicate[0]) throw new Error("That group name is already used in this class.");
+    const id = data.id || newId("libgrp");
+    if (data.id) await sql`update library_sitting_groups set grade_id=${data.gradeId}, stream_id=${data.streamId}, name=${name}, note=${(data.note || "").trim().slice(0, 300)}, updated_at=now() where id=${data.id}`;
+    else await sql`insert into library_sitting_groups(id, grade_id, stream_id, name, note, created_by) values(${id}, ${data.gradeId}, ${data.streamId}, ${name}, ${(data.note || "").trim().slice(0, 300)}, ${me.id})`;
+    await sql`delete from library_sitting_group_members where group_id=${id}`;
+    for (let index = 0; index < learnerIds.length; index += 1) {
+      const learnerId = learnerIds[index];
+      await sql`insert into library_sitting_group_members(group_id, learner_id, seat_order, responsible) values(${id}, ${learnerId}, ${index + 1}, ${learnerId === (data.responsibleLearnerId || "")})`;
+    }
+    await writeServiceAudit(sql, me, data.id ? "library_sitting_group_updated" : "library_sitting_group_created", "library_sitting_group", id, `Sitting group ${name} saved with ${learnerIds.length} learner(s).`);
+    return { id };
+  });
+
+export const deleteLibrarySittingGroup = createServerFn({ method: "POST" })
+  .validator((input: { id: string }) => input)
+  .handler(async ({ data }) => {
+    const me = await requireActor();
+    if (!["teacher", "admin", "super_admin"].includes(me.role)) throw new Error("Only teachers and administrators can delete library sitting groups.");
+    const sql = await getSql();
+    const assignments = await serviceAssignments(sql, me);
+    const row = (await sql<{ streamId: string; name: string }>`select stream_id as "streamId", name from library_sitting_groups where id=${data.id}`)[0];
+    if (!row || !serviceCanStream(me, assignments, row.streamId)) throw new Error("You do not have access to this sitting group.");
+    await sql`delete from library_sitting_groups where id=${data.id}`;
+    await writeServiceAudit(sql, me, "library_sitting_group_deleted", "library_sitting_group", data.id, `Sitting group ${row.name} deleted.`);
+    return { ok: true };
+  });
 
 export const setLibraryLoanStatus = createServerFn({ method: "POST" }).validator((input: { ids:string[]; status:"returned"|"borrowed"|"lost"; returnCondition?: "good"|"worn"|"cover_damaged"|"pages_damaged"|"writing"|"missing_parts"|"not_inspected"|null; returnNote?: string }) => input).handler(async ({ data }) => {
   const me = await requireActor();
