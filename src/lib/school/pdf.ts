@@ -62,6 +62,21 @@ export async function downloadReportPdf(fileName: string, pages: DrawInput[], or
     } else {
       drawReport(doc, compactPage);
     }
+    const officialPathway = compactPage.extras?.pathwayScores;
+    const estimatedPathway = compactPage.showPathwayEstimate !== false ? compactPage.extras?.pathwayEstimate : undefined;
+    if (officialPathway || estimatedPathway) {
+      doc.addPage();
+      if (orientation === "portrait") {
+        const scaleX = doc.internal.pageSize.getWidth() / 297;
+        const internal = doc.internal as typeof doc.internal & { write: (value: string) => void };
+        internal.write("q");
+        internal.write(`${scaleX} 0 0 1 0 0 cm`);
+        drawPathwayPage(doc, compactPage, officialPathway ?? null, estimatedPathway);
+        internal.write("Q");
+      } else {
+        drawPathwayPage(doc, compactPage, officialPathway ?? null, estimatedPathway);
+      }
+    }
   });
   doc.save(fileName);
 }
@@ -350,13 +365,6 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
     doc.setFont("helvetica", "normal");
     doc.text(doc.splitTextToSize(stream?.classTeacherInitials || "Not recorded", 88).slice(0, 2), 120, footerY + 20, { lineHeightFactor: 0.85 });
   }
-  if (input.extras?.pathwayScores || (input.showPathwayEstimate !== false && input.extras?.pathwayEstimate)) {
-    const official = input.extras.pathwayScores;
-    const estimate = input.showPathwayEstimate === false ? undefined : input.extras.pathwayEstimate;
-    const values = official ? [["Arts & Sports", official.artsSports], ["Social Sciences", official.socialSciences], ["STEM", official.stem]] : estimate ? [["Arts & Sports", estimate.values.artsSports?.score ?? null], ["Social Sciences", estimate.values.socialSciences?.score ?? null], ["STEM", estimate.values.stem?.score ?? null]] : [];
-    doc.setFont("helvetica", "bold"); doc.setFontSize(5.5); doc.setTextColor(...navy); doc.text(official ? "OFFICIAL KNEC PATHWAY RESULTS" : "SCHOOL-BASED PATHWAY ESTIMATES (NOT OFFICIAL KNEC)", 8, 194);
-    doc.setFont("helvetica", "normal"); doc.setFontSize(5.2); doc.setTextColor(20, 20, 20); doc.text(values.map(([label, value]) => `${label}: ${value == null ? "—" : Number(value).toFixed(2)}/75`).join("   "), 8, 197);
-  }
   doc.setFont("helvetica", "normal");
   doc.text("PARENT'S SIGN  ______________________________", 8, 200);
 
@@ -379,6 +387,69 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
     const remark = doc.splitTextToSize(pair[1], 40);
     doc.text(remark, 240, y);
   });
+}
+
+function drawPathwayPage(
+  doc: import("jspdf").jsPDF,
+  input: DrawInput,
+  official: ReportExtras["pathwayScores"],
+  estimate: ReportExtras["pathwayEstimate"] | undefined,
+) {
+  const navy: [number, number, number] = [14, 42, 74];
+  const info: [number, number, number] = [29, 78, 137];
+  const brass: [number, number, number] = [154, 116, 48];
+  const isOfficial = Boolean(official);
+  const values = isOfficial
+    ? [["Arts & Sports Pathway", official?.artsSports ?? null], ["Social Sciences Pathway", official?.socialSciences ?? null], ["STEM Pathway", official?.stem ?? null]] as const
+    : [["Arts & Sports Pathway", estimate?.values.artsSports?.score ?? null], ["Social Sciences Pathway", estimate?.values.socialSciences?.score ?? null], ["STEM Pathway", estimate?.values.stem?.score ?? null]] as const;
+  doc.setFillColor(255, 252, 247);
+  doc.rect(0, 0, 297, 210, "F");
+  doc.setDrawColor(20, 20, 20);
+  doc.rect(4, 4, 289, 202);
+  paintLogo(doc, input.logo, 8, 7, 26, 19);
+  paintLogo(doc, input.logo, 263, 7, 26, 19);
+  doc.setTextColor(...navy);
+  doc.setFont("times", "bold");
+  doc.setFontSize(14);
+  doc.text(input.profile.name, 148.5, 14, { align: "center" });
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(12);
+  doc.text("KJSEA PATHWAY RESULTS", 148.5, 32, { align: "center" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.text(`Learner: ${input.row.learner.fullName}   |   Admission No: ${input.row.learner.admissionNumber || "Not assigned"}`, 8, 45);
+  doc.setFillColor(...(isOfficial ? [220, 252, 231] as [number, number, number] : [219, 234, 254] as [number, number, number]));
+  doc.roundedRect(8, 55, 281, 18, 3, 3, "F");
+  doc.setTextColor(...(isOfficial ? [22, 101, 52] as [number, number, number] : info));
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.text(isOfficial ? "OFFICIAL KNEC PATHWAY RESULTS" : "SCHOOL-BASED PATHWAY ESTIMATES (NOT OFFICIAL KNEC RESULTS)", 148.5, 63, { align: "center" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7);
+  doc.text(isOfficial ? "Recorded pathway scores for this learner and report period." : "These estimates are calculated from recorded learning-area results.", 148.5, 68, { align: "center" });
+  const widths = [88, 88, 88];
+  values.forEach(([label, value], index) => {
+    const x = 8 + index * 91;
+    doc.setDrawColor(...brass);
+    doc.setFillColor(255, 255, 255);
+    doc.roundedRect(x, 88, widths[index], 48, 3, 3, "FD");
+    doc.setTextColor(...navy);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.text(label, x + widths[index] / 2, 101, { align: "center", maxWidth: 78 });
+    doc.setFontSize(20);
+    doc.setTextColor(...info);
+    doc.text(value == null ? "—" : Number(value).toFixed(2), x + widths[index] / 2, 121, { align: "center" });
+    doc.setFontSize(7);
+    doc.setTextColor(70, 70, 70);
+    doc.text("out of 75", x + widths[index] / 2, 130, { align: "center" });
+  });
+  doc.setTextColor(70, 70, 70);
+  doc.setFont("helvetica", "italic");
+  doc.setFontSize(7);
+  doc.text("Pathway indicators are shown separately so they remain clearly visible in the downloaded report.", 8, 165);
+  doc.setFont("helvetica", "normal");
+  doc.text(`Report period: ${input.profile.termName} ${input.profile.academicYear}`, 8, 174);
 }
 
 function drawChart(
