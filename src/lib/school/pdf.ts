@@ -19,6 +19,7 @@ type DrawInput = {
   publicLink?: string;
   includePublicLink?: boolean;
   includeAllExams?: boolean;
+  showPathwayEstimate?: boolean;
   extras?: ReportExtras;
 };
 
@@ -348,6 +349,13 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
     doc.text("TEACHER INITIALS", 78, footerY + 20);
     doc.setFont("helvetica", "normal");
     doc.text(doc.splitTextToSize(stream?.classTeacherInitials || "Not recorded", 88).slice(0, 2), 120, footerY + 20, { lineHeightFactor: 0.85 });
+  }
+  if (input.extras?.pathwayScores || (input.showPathwayEstimate !== false && input.extras?.pathwayEstimate)) {
+    const official = input.extras.pathwayScores;
+    const estimate = input.showPathwayEstimate === false ? undefined : input.extras.pathwayEstimate;
+    const values = official ? [["Arts & Sports", official.artsSports], ["Social Sciences", official.socialSciences], ["STEM", official.stem]] : estimate ? [["Arts & Sports", estimate.values.artsSports?.score ?? null], ["Social Sciences", estimate.values.socialSciences?.score ?? null], ["STEM", estimate.values.stem?.score ?? null]] : [];
+    doc.setFont("helvetica", "bold"); doc.setFontSize(5.5); doc.setTextColor(...navy); doc.text(official ? "OFFICIAL KNEC PATHWAY RESULTS" : "SCHOOL-BASED PATHWAY ESTIMATES (NOT OFFICIAL KNEC)", 8, 194);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(5.2); doc.setTextColor(20, 20, 20); doc.text(values.map(([label, value]) => `${label}: ${value == null ? "—" : Number(value).toFixed(2)}/75`).join("   "), 8, 197);
   }
   doc.setFont("helvetica", "normal");
   doc.text("PARENT'S SIGN  ______________________________", 8, 200);

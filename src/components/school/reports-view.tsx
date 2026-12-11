@@ -8,7 +8,7 @@ import { liveReportLink, logoDataUrl } from "@/lib/school/brand";
 import { extrasFor } from "@/lib/school/extras";
 import { downloadReportPdf, qrFor } from "@/lib/school/pdf";
 import { buildReportExamChoices, chooseReportExams, filterReportMarksToGrade, remapMarksForReport, reportExamLabel } from "@/lib/school/report-period";
-import { saveTermNote } from "@/lib/school/api";
+import { savePathwayScores, saveTermNote } from "@/lib/school/api";
 import { canActorAccess } from "@/lib/school/role-access";
 
 const REPORT_DOWNLOAD_SETTINGS_KEY = "kiwanja-report-download-settings";
@@ -35,6 +35,7 @@ export function ReportsView({ ws, flash, refresh }: Gate) {
   const [downloadSettingsLoaded, setDownloadSettingsLoaded] = useState(false);
   const [downloadScope, setDownloadScope] = useState<"current" | "year" | "custom">("current");
   const [showTermNames, setShowTermNames] = useState(true);
+  const [includePathwayEstimateInDownload, setIncludePathwayEstimateInDownload] = useState(true);
   const [selectedExportTerms, setSelectedExportTerms] = useState<string[]>([period.termId]);
   const [selectedExportExamKeys, setSelectedExportExamKeys] = useState<string[]>(() => reportExamChoices.filter((choice) => choice.termId === period.termId).map((choice) => choice.key));
   useEffect(() => {
@@ -137,6 +138,7 @@ export function ReportsView({ ws, flash, refresh }: Gate) {
           publicLink: link,
           includePublicLink,
           includeAllExams: !isCurrentTerm,
+          showPathwayEstimate: includePathwayEstimateInDownload,
           extras: isCurrentTerm
             ? extrasFor(ws, row.learner, period.yearId, period.termId, subjects, exams)
             : (() => {
@@ -225,7 +227,8 @@ export function ReportsView({ ws, flash, refresh }: Gate) {
             flash("Report download settings saved.");
           } catch { flash("Unable to save report download settings in this browser.", true); }
         }}>Save download settings</button>
-        <span className="basis-full text-xs text-muted">This option controls only the readable/clickable URL. QR-code printing remains controlled by the QR code setting above and is unchanged.</span>
+<label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={includePathwayEstimateInDownload} onChange={(event) => setIncludePathwayEstimateInDownload(event.target.checked)} />Include automatic pathway estimates in downloaded reports</label>
+                <span className="basis-full text-xs text-muted">This option controls only the readable/clickable URL. QR-code printing remains controlled by the QR code setting above and is unchanged.</span>
       </div>
       <PeriodBar ws={ws} yearId={period.yearId} termId={period.termId} onYear={period.setYearId} onTerm={period.setTermId} />
       <section className="space-y-3 rounded-md border border-line bg-card p-4" aria-labelledby="report-download-options-title">
@@ -305,11 +308,25 @@ export function ReportsView({ ws, flash, refresh }: Gate) {
       {current && grade ? (
         <>
           <ReportSheet profile={profileForPeriod} grade={grade} stream={ws.streams.find((stream) => stream.id === current.learner.streamId)} subjects={subjects} bands={ws.bands} exams={displayExams} row={current} closingDate={period.calendar?.closingDate ?? ""} openingDate={period.calendar?.openingDate ?? ""} title={period.calendar?.reportTitle} extras={currentExtras} />
+          {ws.me.role === "super_admin" || ws.me.role === "admin" || ws.me.isDeputy ? <PathwayEditor key={`${current.learner.id}-${period.yearId}-${period.termId}`} flash={flash} refresh={refresh} learnerId={current.learner.id} learnerName={current.learner.fullName} yearId={period.yearId} termId={period.termId} scores={currentExtras?.pathwayScores ?? null} /> : null}
           {canEditLearner(ws.me, ws.assignments, current.learner.streamId) ? <AttendanceEditor key={`${current.learner.id}-${period.yearId}-${period.termId}`} ws={ws} flash={flash} refresh={refresh} learnerId={current.learner.id} learnerName={current.learner.fullName} yearId={period.yearId} termId={period.termId} note={currentExtras?.termNote ?? null} /> : null}
         </>
       ) : <p className="text-sm text-muted">{query.trim() ? "No learner matches that name or admission number." : "No learners in this class yet."}</p>}
     </div>
   );
+}
+
+function PathwayEditor({ flash, refresh, learnerId, learnerName, yearId, termId, scores }: { flash: Gate["flash"]; refresh: Gate["refresh"]; learnerId: string; learnerName: string; yearId: string; termId: string; scores: { artsSports: number | null; socialSciences: number | null; stem: number | null } | null }) {
+  const [artsSports, setArtsSports] = useState(scores?.artsSports == null ? "" : String(scores.artsSports));
+  const [socialSciences, setSocialSciences] = useState(scores?.socialSciences == null ? "" : String(scores.socialSciences));
+  const [stem, setStem] = useState(scores?.stem == null ? "" : String(scores.stem));
+  const [busy, setBusy] = useState(false);
+  return <form className="no-print space-y-3 rounded-md border border-info/30 bg-card p-4" onSubmit={async (event) => { event.preventDefault(); setBusy(true); try { await savePathwayScores({ data: { learnerId, yearId, termId, artsSports: artsSports.trim() ? Number(artsSports) : null, socialSciences: socialSciences.trim() ? Number(socialSciences) : null, stem: stem.trim() ? Number(stem) : null } }); await refresh(); flash("KJSEA pathway results saved. They now appear on the report card and PDF."); } catch (error) { flash(errText(error), true); } finally { setBusy(false); } }}>
+    <h2 className="font-serif text-xl text-navy">KJSEA pathway results · {learnerName}</h2>
+    <p className="text-sm text-muted">School-based estimates update automatically from recorded marks. Enter official KNEC outputs when available. Each value must be from 0 to 75; leave all blank to remove official values.</p>
+    <div className="grid gap-2 sm:grid-cols-3"><label className="text-sm">Arts &amp; Sports Pathway<input className={inputClass + " mt-1"} inputMode="decimal" min="0" max="75" step="0.0001" value={artsSports} onChange={(event) => setArtsSports(event.target.value)} /></label><label className="text-sm">Social Sciences Pathway<input className={inputClass + " mt-1"} inputMode="decimal" min="0" max="75" step="0.0001" value={socialSciences} onChange={(event) => setSocialSciences(event.target.value)} /></label><label className="text-sm">STEM Pathway<input className={inputClass + " mt-1"} inputMode="decimal" min="0" max="75" step="0.0001" value={stem} onChange={(event) => setStem(event.target.value)} /></label></div>
+    <button className={btnGhost} type="submit" disabled={busy}>{busy ? "Saving…" : "Save pathway results"}</button>
+  </form>;
 }
 
 function AttendanceEditor({

@@ -1,4 +1,5 @@
 import type { RoleAccessPolicy } from "@/lib/school/role-access";
+import type { PathwayEstimate } from "./pathway-estimates";
 
 export type Role = "super_admin" | "admin" | "teacher" | "parent" | "student";
 
@@ -185,11 +186,21 @@ export type SubjectRemark = {
   termId: string;
   remark: string;
 };
+export type PathwayScores = {
+  learnerId: string;
+  yearId: string;
+  termId: string;
+  artsSports: number | null;
+  socialSciences: number | null;
+  stem: number | null;
+};
 export type ReportExtras = {
   initials: Record<string, string>;
   previousMean: number | null;
   termNote: TermNote | null;
   customRemarks: Record<string, string>;
+  pathwayScores: Pick<PathwayScores, "artsSports" | "socialSciences" | "stem"> | null;
+  pathwayEstimate: PathwayEstimate | null;
 };
 export type Me = {
   id: string;
@@ -251,6 +262,7 @@ export type Workspace = {
   subjectTeacherSlots: SubjectTeacherSlot[];
   termNotes: TermNote[];
   subjectRemarks: SubjectRemark[];
+  pathwayScores: PathwayScores[];
   timetablePeriods: TimetablePeriod[];
   timetableEntries: TimetableEntry[];
   timetableRooms: TimetableRoom[];
