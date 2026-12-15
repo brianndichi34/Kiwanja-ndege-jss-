@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { SchoolLogo } from "@/components/school/logo";
 import { liveReportLink } from "@/lib/school/brand";
 import type { Band, Decorated, Exam, Grade, Profile, ReportExtras, Stream, Subject } from "@/lib/school/model";
 import { fmt, formatReportMark } from "@/lib/school/model";
 import { remarkBody, reportFootnote } from "@/lib/school/extras";
+import { reportCardColors, reportLevelColor, reportLevelColorMap, reportMarkSegments, type ReportCardColors } from "@/lib/school/report-card-presentation";
 
 export function ReportSheet({
   profile,
@@ -40,6 +41,8 @@ export function ReportSheet({
   const heading = title || grade.reportTitle || profile.reportTitle;
   const footnote = reportFootnote(profile, row, subjects, extras);
   const showRank = Boolean(profile.showSubjectRank);
+  const reportColors = reportCardColors();
+  const levelColors = reportLevelColorMap({}, bands.map((band) => band.code));
   return (
     <article className="report-print-area overflow-hidden rounded-md border border-ink bg-card text-ink shadow-card">
       <header className="grid grid-cols-[3.5rem_1fr_3.5rem] items-center gap-1.5 border-b border-brass bg-card px-2 py-2 text-navy sm:grid-cols-[4.5rem_1fr_4.5rem] sm:px-3">
@@ -79,12 +82,13 @@ export function ReportSheet({
           {profile.showChart ? <MiniChart subjects={subjects} exams={exams} row={row} /> : null}
         </div>
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[40rem] border-collapse text-left text-xs sm:text-sm">
-            <thead className="bg-info text-paper">
+          <table className="w-full min-w-[52rem] border-collapse text-left text-xs sm:text-sm">
+            <thead className="text-paper">
               <tr>
-                {["SUBJECT", ...exams.map((exam) => exam.name), "AVG", "POINTS", "LEVEL", ...(showRank ? ["POS"] : []), "REMARKS", ...(profile.showSubjectTeacherInitials ? ["TEACHER INITIALS"] : [])].map((heading) => (
-                  <th key={heading} className="px-2 py-2 font-semibold">{heading}</th>
-                ))}
+                {["SUBJECT", ...exams.map((exam) => exam.name), "AVG", "POINTS", "LEVEL", ...(showRank ? ["POS"] : []), "REMARKS", ...(profile.showSubjectTeacherInitials ? ["TEACHER INITIALS"] : [])].map((heading, index) => {
+                  const color = index > 0 && index <= exams.length ? reportColors.marks : heading === "AVG" ? reportColors.totalMarks : heading === "POINTS" ? reportColors.points : heading === "LEVEL" ? reportColors.levels : heading === "POS" ? reportColors.positions : "#1d4e89";
+                  return <th key={`${index}-${heading}`} className="whitespace-nowrap px-2 py-2 font-semibold" style={{ backgroundColor: color }}>{heading}</th>;
+                })}
               </tr>
             </thead>
             <tbody>
@@ -93,11 +97,11 @@ export function ReportSheet({
                 return (
                   <tr key={subject.id} className="border-b border-line">
                     <td className="px-2 py-1.5">{subject.name}</td>
-                    {exams.map((exam) => <td key={exam.id} className="px-2 py-1.5">{formatReportMark(cell?.byExam[exam.id], bands, profile.showMarkLevels !== false, Boolean(profile.showMarkPoints))}</td>)}
-                    <td className="px-2 py-1.5">{cell?.avg == null ? "—" : fmt(cell.avg)}</td>
-                    <td className="px-2 py-1.5">{cell?.points ?? "—"}</td>
-                    <td className="px-2 py-1.5 font-semibold">{cell?.level ?? "—"}</td>
-                    {showRank ? <td className="px-2 py-1.5">{rankText(row.subjectRanks?.[cell?.subjectId ?? ""])}</td> : null}
+                    {exams.map((exam) => <td key={exam.id} className="whitespace-nowrap px-2 py-1.5" style={{ color: reportColors.marks }}><ReportMarkValue value={formatReportMark(cell?.byExam[exam.id], bands, profile.showMarkLevels !== false, Boolean(profile.showMarkPoints))} colors={reportColors} levelColors={levelColors} /></td>)}
+                    <td className="whitespace-nowrap px-2 py-1.5" style={{ color: reportColors.totalMarks }}>{cell?.avg == null ? "—" : fmt(cell.avg)}</td>
+                    <td className="whitespace-nowrap px-2 py-1.5 font-semibold" style={{ color: reportColors.points }}>{cell?.points ?? "—"}</td>
+                    <td className="whitespace-nowrap px-2 py-1.5 font-semibold" style={{ color: reportLevelColor(cell?.level ?? "", {}, bands.map((band) => band.code)) }}>{cell?.level ?? "—"}</td>
+                    {showRank ? <td className="whitespace-nowrap px-2 py-1.5 font-semibold" style={{ color: reportColors.positions }}>{rankText(row.subjectRanks?.[cell?.subjectId ?? ""])}</td> : null}
                     <td className="px-2 py-1.5">{remarkBody(profile, cell?.remark, extras?.customRemarks[subject.id])}</td>
                     {profile.showSubjectTeacherInitials ? <td className="px-2 py-1.5 text-center font-semibold tracking-wide">{extras?.initials[subject.id] || "—"}</td> : null}
                   </tr>
@@ -163,6 +167,12 @@ export function ReportSheet({
       </div>
     </article>
   );
+}
+
+function ReportMarkValue({ value, colors, levelColors }: { value: string; colors: ReportCardColors; levelColors: Record<string, string> }) {
+  return <span className="inline-flex whitespace-nowrap font-semibold tabular-nums" aria-label={value}>
+    {reportMarkSegments(value).map((segment, index) => <span key={`${segment.text}-${index}`} style={{ color: segment.kind === "marks" ? colors.marks : segment.kind === "points" ? colors.points : segment.kind === "levels" ? levelColors[segment.levelCode || ""] || colors.levels : "#6b6258" }}>{segment.text}</span>)}
+  </span>;
 }
 
 function Stat({ label, value }: { label: string; value: string }) {

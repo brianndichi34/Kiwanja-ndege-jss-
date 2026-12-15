@@ -1,6 +1,7 @@
 import type { Band, Decorated, Exam, Grade, Profile, ReportExtras, Stream, Subject } from "@/lib/school/model";
 import { fmt, formatReportMark } from "@/lib/school/model";
 import { remarkBody, reportFootnote } from "@/lib/school/extras";
+import { reportCardColors, reportLevelColorMap, reportMarkSegments } from "@/lib/school/report-card-presentation";
 import { chunkMarklistRows } from "@/lib/school/marklist.ts";
 
 type DrawInput = {
@@ -29,18 +30,9 @@ function hexRgb(hex: string | undefined, fallback: [number, number, number]): [n
   return [parseInt(value.slice(0, 2), 16), parseInt(value.slice(2, 4), 16), parseInt(value.slice(4, 6), 16)];
 }
 
-const reportMarkColors = {
-  mark: [29, 78, 216] as [number, number, number],
-  points: [126, 34, 206] as [number, number, number],
-  level: [180, 83, 9] as [number, number, number],
-  neutral: [85, 85, 85] as [number, number, number],
-};
-
-function drawCompactReportMark(doc: import("jspdf").jsPDF, value: string, x: number, y: number, width: number) {
-  const match = /^([^()]+?)(?:\s+\((.*)\))?$/.exec(value.trim());
-  const parts = match
-    ? [{ text: match[1]?.trim() ?? value, color: reportMarkColors.mark }, ...(match[2] ? [{ text: " (", color: reportMarkColors.neutral }, ...match[2].split(" · ").flatMap((detail, index) => [{ text: index ? " · " : "", color: reportMarkColors.neutral }, { text: detail, color: /\bpts?\b/i.test(detail) ? reportMarkColors.points : reportMarkColors.level }]), { text: ")", color: reportMarkColors.neutral }] : [])]
-    : [{ text: value, color: reportMarkColors.mark }];
+function drawCompactReportMark(doc: import("jspdf").jsPDF, value: string, x: number, y: number, width: number, colors: ReturnType<typeof reportCardColors>, levelColors: Record<string, string>) {
+  const rgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+  const parts = reportMarkSegments(value).map((segment) => ({ text: segment.text, color: segment.kind === "marks" ? rgb(colors.marks) : segment.kind === "points" ? rgb(colors.points) : segment.kind === "levels" ? rgb(levelColors[segment.levelCode || ""] || colors.levels) : [85, 85, 85] as [number, number, number] }));
   let fontSize = 6.5;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(fontSize);
@@ -169,6 +161,8 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   const info: [number, number, number] = [29, 78, 137];
   const brass: [number, number, number] = [154, 116, 48];
   const termColor = hexRgb(profile.activeTermId === "t1" ? profile.term1Color : profile.activeTermId === "t2" ? profile.term2Color : profile.term3Color, info);
+  const reportColors = reportCardColors();
+  const levelColors = reportLevelColorMap({}, bands.map((band) => band.code));
   doc.setFillColor(255, 252, 247);
   doc.rect(0, 0, 297, 210, "F");
   doc.setDrawColor(20, 20, 20);
@@ -254,6 +248,10 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(6.5);
   headers.forEach((label, i) => {
+    const headerColor = i > 0 && i <= exams.length ? reportColors.marks : label === "AVG" ? reportColors.totalMarks : label === "POINTS" ? reportColors.points : label === "LEVEL" ? reportColors.levels : label === "POS" ? reportColors.positions : "#1d4e89";
+    doc.setFillColor(...hexRgb(headerColor, termColor));
+    doc.rect(starts[i], tableY, widths[i], 6, "F");
+    doc.setTextColor(255, 252, 247);
     const lines = doc.splitTextToSize(String(label), widths[i] - 2.4).slice(0, 2);
     doc.setFontSize(lines.length > 1 ? 5.2 : 6.5);
     doc.text(lines, starts[i] + 1.2, tableY + (lines.length > 1 ? 2.4 : 4.1), { lineHeightFactor: 0.85 });
@@ -282,7 +280,7 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
     ];
     doc.setFontSize(6.5);
     values.forEach((value, i) => {
-      const color = headers[i] === "LEVEL" ? tone(cell?.level ?? null) : ([20, 20, 20] as [number, number, number]);
+      const color = headers[i] === "LEVEL" ? hexRgb(levelColors[(cell?.level || "").toUpperCase()], hexRgb(reportColors.levels, tone(cell?.level ?? null))) : headers[i] === "AVG" ? hexRgb(reportColors.totalMarks, [20, 20, 20]) : headers[i] === "POINTS" ? hexRgb(reportColors.points, [20, 20, 20]) : headers[i] === "POS" ? hexRgb(reportColors.positions, [20, 20, 20]) : ([20, 20, 20] as [number, number, number]);
       doc.setTextColor(...color);
       if (headers[i] === "REMARKS" && initials && !showInitials) {
         doc.setFont("helvetica", "bold");
@@ -298,7 +296,7 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
       doc.setFont("helvetica", "normal");
       const maxWidth = widths[i] - 2.2;
       if (i > 0 && i <= exams.length && value) {
-        drawCompactReportMark(doc, String(value), starts[i], y + 4.2, maxWidth);
+        drawCompactReportMark(doc, String(value), starts[i], y + 4.2, maxWidth, reportColors, levelColors);
         return;
       }
       const lines = doc.splitTextToSize(String(value), maxWidth).slice(0, 2);
