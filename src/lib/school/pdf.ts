@@ -29,6 +29,35 @@ function hexRgb(hex: string | undefined, fallback: [number, number, number]): [n
   return [parseInt(value.slice(0, 2), 16), parseInt(value.slice(2, 4), 16), parseInt(value.slice(4, 6), 16)];
 }
 
+const reportMarkColors = {
+  mark: [29, 78, 216] as [number, number, number],
+  points: [126, 34, 206] as [number, number, number],
+  level: [180, 83, 9] as [number, number, number],
+  neutral: [85, 85, 85] as [number, number, number],
+};
+
+function drawCompactReportMark(doc: import("jspdf").jsPDF, value: string, x: number, y: number, width: number) {
+  const match = /^([^()]+?)(?:\s+\((.*)\))?$/.exec(value.trim());
+  const parts = match
+    ? [{ text: match[1]?.trim() ?? value, color: reportMarkColors.mark }, ...(match[2] ? [{ text: " (", color: reportMarkColors.neutral }, ...match[2].split(" · ").flatMap((detail, index) => [{ text: index ? " · " : "", color: reportMarkColors.neutral }, { text: detail, color: /\bpts?\b/i.test(detail) ? reportMarkColors.points : reportMarkColors.level }]), { text: ")", color: reportMarkColors.neutral }] : [])]
+    : [{ text: value, color: reportMarkColors.mark }];
+  let fontSize = 6.5;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(fontSize);
+  const totalWidth = () => parts.reduce((sum, part) => sum + doc.getTextWidth(part.text), 0);
+  while (fontSize > 4.1 && totalWidth() > width - 2.2) {
+    fontSize -= 0.2;
+    doc.setFontSize(fontSize);
+  }
+  let cursor = x + 1.1;
+  for (const part of parts) {
+    doc.setTextColor(...part.color);
+    doc.text(part.text, cursor, y);
+    cursor += doc.getTextWidth(part.text);
+  }
+  doc.setTextColor(20, 20, 20);
+}
+
 function tone(level: string | null): [number, number, number] {
   if (!level) return [90, 90, 90];
   if (level.startsWith("EE")) return [31, 122, 77];
@@ -211,7 +240,9 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   const showRank = Boolean(profile.showSubjectRank);
   const showInitials = Boolean(profile.showSubjectTeacherInitials);
   const fixedWidths = { subject: showRank ? 52 : 58, avg: 14, points: 14, level: 15, remarks: showRank ? 34 : 40, pos: showRank ? 12 : 0, initials: showInitials ? 19 : 0 };
-  const catWidth = Math.min(30, Math.max(16, 14 + exams.length * 2));
+  // Keep CAT columns wide enough for mark + level + points, then shrink only as a last resort.
+  // This prevents CAT 1 from wrapping while CAT 2 happens to fit by chance.
+  const catWidth = Math.min(28, Math.max(22, 18 + exams.length));
   const remarksWidth = Math.max(24, tableWidth - fixedWidths.subject - fixedWidths.avg - fixedWidths.points - fixedWidths.level - fixedWidths.pos - fixedWidths.initials - catWidth * exams.length);
   const widths = [fixedWidths.subject, ...exams.map(() => catWidth), fixedWidths.avg, fixedWidths.points, fixedWidths.level, ...(showRank ? [fixedWidths.pos] : []), remarksWidth, ...(showInitials ? [fixedWidths.initials] : [])];
   const starts: number[] = [8];
@@ -266,6 +297,10 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
       }
       doc.setFont("helvetica", "normal");
       const maxWidth = widths[i] - 2.2;
+      if (i > 0 && i <= exams.length && value) {
+        drawCompactReportMark(doc, String(value), starts[i], y + 4.2, maxWidth);
+        return;
+      }
       const lines = doc.splitTextToSize(String(value), maxWidth).slice(0, 2);
       doc.setFontSize(lines.length > 1 ? 5.25 : 6.5);
       doc.text(lines, starts[i] + 1.2, y + (lines.length > 1 ? 2.35 : 4.2), { lineHeightFactor: 0.85 });
