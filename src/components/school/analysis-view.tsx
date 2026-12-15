@@ -174,7 +174,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
 
   function downloadGradeAnalysisExcel() {
     const rows = [[ws.profile.name.toUpperCase()], [`P.O. BOX ${ws.profile.poBox} · ${ws.profile.location}`], ["GRADE-WISE PERFORMANCE ANALYSIS"], [meritPeriod], [], ["Grade", ...(gradeAnalysisShowPosition ? ["Position"] : []), "Learners", "Mean", "Pass rate", "Marks coverage", "High achievers", "Top learner", "Top score"], ...gradeWiseRows.map((row) => [row.name, ...(gradeAnalysisShowPosition ? [row.mean == null ? "—" : `${row.position} of ${row.outOf}`] : []), row.learnerCount, fmt(row.mean), row.passRate == null ? "—" : `${row.passRate}%`, `${row.coverage}%`, row.highAchievers, row.topLearner, fmt(row.topScore)]), [], ["BEST PERFORMING GRADE", bestGrade ? `${bestGrade.name} · ${fmt(bestGrade.mean)} · ${bestGrade.position} of ${bestGrade.outOf}` : "—"]];
-    const bytes = writeXlsxFromMatrix(rows, { sheetName: "Grade analysis", headerRow: 6, orientation: "landscape", logo: ws.profile.logoData || "/logo.png" });
+    const bytes = writeXlsxFromMatrix(rows, { sheetName: "Grade analysis", headerRow: 6, orientation: exportSettings.orientation, logo: ws.profile.logoData || "/logo.png" });
     const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
     const link = document.createElement("a"); link.href = url; link.download = `grade-wise-analysis-${period.yearId}-${period.termId}.xlsx`; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 0);
     flash("Grade-wise analysis Excel workbook downloaded.");
@@ -277,6 +277,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
         logo: await logoDataUrl(ws.profile.logoData),
         title: `${meritTitle} (${modeName})`,
         periodLabel: meritPeriod,
+        orientation: exportSettings.orientation,
         subjects,
         rows: ranked.map((row) => ({
           position: rankOf(row),
@@ -369,6 +370,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
         logo: await logoDataUrl(ws.profile.logoData),
         title: `POINTS-BASED MERIT LIST — ${grade.name}${streamId ? ` · ${ws.streams.find((item) => item.id === streamId)?.name ?? ""}` : " · All streams"}`,
         periodLabel: `${meritPeriod} · Rank by total subject points; level points shown`,
+        orientation: exportSettings.orientation,
         subjects,
         rows: pointRows,
         streamSummary: pointsStreamCompare,
@@ -433,7 +435,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
       ["Stream", "Learners", "Mean", "Top learner"],
       ...streamCompare.map((item) => [item.name, item.learnerCount, item.meanLabel, item.topLearner]),
     ];
-    const bytes = writeXlsxFromMatrix(quoteRows, { sheetName: "Merit list", headerRow: 9, orientation: "landscape", logo: ws.profile.logoData || "/logo.png" });
+    const bytes = writeXlsxFromMatrix(quoteRows, { sheetName: "Merit list", headerRow: 9, orientation: exportSettings.orientation, logo: ws.profile.logoData || "/logo.png" });
     const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
     const link = document.createElement("a"); link.href = url; link.download = `${grade?.name ?? "class"}-${mode}-merit-list.xlsx`.replace(/[^a-zA-Z0-9._-]+/g, "_"); link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 0);
     flash("Merit list Excel workbook downloaded with school letterhead, logo, headers, learners, and stream summary.");
@@ -449,6 +451,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
         logo: await logoDataUrl(ws.profile.logoData),
         title: `SUBJECT LEVEL MERIT LIST — ${grade.name}${streamId ? ` · ${ws.streams.find((item) => item.id === streamId)?.name ?? ""}` : " · All streams"}`,
         periodLabel: `${meritPeriod} · Overall merit ranked, subject levels averaged across the active assessments`,
+        orientation: exportSettings.orientation,
         analytics: exportSettings.includeAnalytics ? {
           summary: [
             { label: "Class mean", value: fmt(classMean) },

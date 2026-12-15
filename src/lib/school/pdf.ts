@@ -682,11 +682,12 @@ export async function downloadMeritListPdf(options: {
   rows: Array<{ position: string; roll: number; admission: string; name: string; stream: string; scores: string[]; mean: string; level: string }>;
   streamSummary: Array<{ name: string; meanLabel: string; learnerCount: number; topLearner: string }>;
   analytics: MeritPdfAnalytics | null;
+  orientation?: "landscape" | "portrait";
   meanHeader?: string;
   levelHeader?: string;
 }) {
   const { jsPDF } = await import("jspdf");
-  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const doc = new jsPDF({ orientation: options.orientation ?? "landscape", unit: "mm", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
 
@@ -901,10 +902,11 @@ export async function downloadSubjectLevelMeritListPdf(options: {
   periodLabel: string;
   subjects: Array<{ id: string; shortName: string; name: string }>;
   rows: Array<{ position: string; roll: number; admission: string; name: string; stream: string; subjectScores: string[]; mean: string; level: string }>;
+  orientation?: "landscape" | "portrait";
   analytics?: MeritPdfAnalytics | null;
 }) {
   const { jsPDF } = await import("jspdf");
-  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  const doc = new jsPDF({ orientation: options.orientation ?? "landscape", unit: "mm", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const left = 5;
