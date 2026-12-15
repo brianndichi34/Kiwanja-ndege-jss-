@@ -7,6 +7,7 @@ import { logoDataUrl } from "@/lib/school/brand";
 import { writeXlsxFromMatrix } from "@/lib/school/sheet";
 import { downloadMeritListPdf, downloadSubjectLevelMeritListPdf } from "@/lib/school/pdf";
 import { saveProfile } from "@/lib/school/api";
+import { ANALYSIS_EXPORT_SETTINGS_KEY, DEFAULT_ANALYSIS_EXPORT_SETTINGS, normalizeAnalysisExportSettings, type AnalysisExportFormat, type AnalysisExportSettings } from "@/lib/school/analysis-export-settings";
 import { PeriodBar, useSchoolPeriod } from "@/components/school/period-bar";
 import { bandFor, buildBoards, decorate, fmt, meanOf, periodMarks, sortByPerformance, type Decorated, learnersForYear } from "@/lib/school/model";
 
@@ -26,6 +27,10 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
   const [rankSort, setRankSort] = useState<"performance" | "name" | "roll">("performance");
   const [showAdmission, setShowAdmission] = useState(true);
   const [gradeAnalysisShowPosition, setGradeAnalysisShowPosition] = useState(ws.profile.gradeAnalysisShowPosition !== false);
+  const [exportTab, setExportTab] = useState<"selections" | "download" | "preview">("selections");
+  const [exportSettingsDraft, setExportSettingsDraft] = useState<AnalysisExportSettings>(() => readAnalysisExportSettings());
+  const [exportSettings, setExportSettings] = useState<AnalysisExportSettings>(() => readAnalysisExportSettings());
+  const [exportSettingsSaved, setExportSettingsSaved] = useState(false);
   const grade = ws.grades.find((item) => item.id === gradeId);
   const yearLearners = useMemo(() => learnersForYear(ws, period.yearId), [ws, period.yearId]);
   const gradeIds = useMemo(() => new Set(yearLearners.filter((learner) => learner.gradeId === gradeId).map((learner) => learner.id)), [yearLearners, gradeId]);
@@ -121,6 +126,33 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
   const meritPeriod = `${ws.terms.find((item) => item.id === period.termId)?.name ?? ws.profile.termName} · ${ws.years.find((item) => item.id === period.yearId)?.name ?? ws.profile.academicYear}`;
   const [pdfWithAnalytics, setPdfWithAnalytics] = useState(true);
   const [pdfBusy, setPdfBusy] = useState(false);
+
+  const exportRows = (exportSettings.includeUnmarked ? rankedAll : rankedAll.filter((row) => valueOf(row) != null));
+  const exportFormatLabel = ({ "merit-pdf": "General Merit List · PDF", "points-pdf": "Points Merit List · PDF", "subject-levels-pdf": "Subject Levels · PDF", "merit-excel": "Merit List · Excel", "merit-csv": "Merit List · CSV" } as Record<AnalysisExportFormat, string>)[exportSettings.format];
+  const exportSettingsDirty = JSON.stringify(exportSettingsDraft) !== JSON.stringify(exportSettings);
+
+  function readAnalysisExportSettings(): AnalysisExportSettings {
+    try {
+      const saved = window.localStorage.getItem(ANALYSIS_EXPORT_SETTINGS_KEY);
+      return saved ? normalizeAnalysisExportSettings(JSON.parse(saved)) : { ...DEFAULT_ANALYSIS_EXPORT_SETTINGS };
+    } catch { return { ...DEFAULT_ANALYSIS_EXPORT_SETTINGS }; }
+  }
+
+  function applyAndSaveExportSettings() {
+    setExportSettings(exportSettingsDraft);
+    setExportSettingsSaved(true);
+    try { window.localStorage.setItem(ANALYSIS_EXPORT_SETTINGS_KEY, JSON.stringify(exportSettingsDraft)); } catch { setExportSettingsSaved(false); }
+    setExportTab("preview");
+    flash("Analysis download settings applied and saved for this browser.");
+  }
+
+  async function downloadSelectedAnalysis() {
+    if (exportSettings.format === "points-pdf") return downloadPointsPdf();
+    if (exportSettings.format === "subject-levels-pdf") return downloadSubjectLevelsPdf();
+    if (exportSettings.format === "merit-excel") return downloadExcel();
+    if (exportSettings.format === "merit-csv") return download();
+    return downloadPdf();
+  }
 
   async function saveGradeAnalysisSettings() {
     try {
@@ -261,7 +293,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
           level: row.level ?? "—",
         })),
         streamSummary: streamCompare.map((item) => ({ name: item.name, meanLabel: item.meanLabel, learnerCount: item.learnerCount, topLearner: item.topLearner })),
-        analytics: pdfWithAnalytics
+        analytics: exportSettings.includeAnalytics
           ? {
               summary: [
                 { label: "Class mean", value: fmt(classMean) },
@@ -342,7 +374,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
         streamSummary: pointsStreamCompare,
         meanHeader: "TOTAL POINTS",
         levelHeader: "LEVEL / PTS",
-        analytics: pdfWithAnalytics ? {
+        analytics: exportSettings.includeAnalytics ? {
           summary: [
             { label: "Average total points", value: classPointsMean == null ? "—" : fmt(classPointsMean, 0) },
             { label: "Top learner", value: names(pointsRanked.length ? [pointsRanked[0]] : []) },
@@ -417,7 +449,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
         logo: await logoDataUrl(ws.profile.logoData),
         title: `SUBJECT LEVEL MERIT LIST — ${grade.name}${streamId ? ` · ${ws.streams.find((item) => item.id === streamId)?.name ?? ""}` : " · All streams"}`,
         periodLabel: `${meritPeriod} · Overall merit ranked, subject levels averaged across the active assessments`,
-        analytics: pdfWithAnalytics ? {
+        analytics: exportSettings.includeAnalytics ? {
           summary: [
             { label: "Class mean", value: fmt(classMean) },
             { label: "Top learner", value: names(bestOverall) },
@@ -483,6 +515,29 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
         </div>
         <div className="flex flex-wrap items-center gap-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={pdfWithAnalytics} onChange={(event) => setPdfWithAnalytics(event.target.checked)} />Include graphs and advanced analytics in PDF</label>{canDownload ? <><button className={btnGhost} type="button" onClick={download}>Download merit list (CSV)</button><button className={btnGhost} type="button" onClick={downloadGradeAnalysis}>Download grade analysis (CSV)</button><button className={btnGhost} type="button" onClick={downloadGradeAnalysisExcel}>Download grade analysis (Excel)</button><button className={btnGhost} type="button" onClick={() => void downloadExcel()}>Download merit list (Excel)</button><button className={btnGhost} type="button" disabled={pdfBusy} onClick={downloadPdf}>{pdfBusy ? "Preparing PDF…" : "Download merit list (PDF)"}</button><button className={btnGhost} type="button" disabled={pdfBusy || !ranked.length} onClick={downloadPointsPdf}>{pdfBusy ? "Preparing PDF…" : "Download points merit list (PDF)"}</button><button className={btnGhost} type="button" disabled={pdfBusy || !ranked.length} onClick={downloadSubjectLevelsPdf}>{pdfBusy ? "Preparing PDF…" : "Download subject levels (landscape PDF)"}</button></> : null}<button className={btnGhost} type="button" onClick={() => { flash("Print dialog opened for the class analysis."); window.print(); }}>Print analysis</button></div>
       </header>
+      {canDownload ? <section className="no-print rounded-md border border-line bg-card p-4 space-y-4">
+        <div><h2 className="font-serif text-xl text-navy">Analysis downloads</h2><p className="text-sm text-muted">Choose a report, save your settings, then preview the learner rows and analytics before downloading.</p></div>
+        <div role="tablist" aria-label="Analysis download setup" className="flex flex-wrap gap-2 border-b border-line">
+          <button type="button" role="tab" aria-selected={exportTab === "selections"} className={`rounded-t-md border-b-2 px-3 py-2 text-sm font-semibold ${exportTab === "selections" ? "border-indigo-700 bg-indigo-50 text-indigo-900" : "border-transparent text-indigo-700 hover:bg-indigo-50"}`} onClick={() => setExportTab("selections")}>Selections</button>
+          <button type="button" role="tab" aria-selected={exportTab === "download"} className={`rounded-t-md border-b-2 px-3 py-2 text-sm font-semibold ${exportTab === "download" ? "border-emerald-700 bg-emerald-50 text-emerald-900" : "border-transparent text-emerald-800 hover:bg-emerald-50"}`} onClick={() => setExportTab("download")}>Download Merit List</button>
+          <button type="button" role="tab" aria-selected={exportTab === "preview"} className={`rounded-t-md border-b-2 px-3 py-2 text-sm font-semibold ${exportTab === "preview" ? "border-amber-600 bg-amber-50 text-amber-900" : "border-transparent text-amber-800 hover:bg-amber-50"}`} onClick={() => setExportTab("preview")}>Preview & analytics ({exportRows.length})</button>
+        </div>
+        {exportTab === "selections" ? <div role="tabpanel" className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="text-xs font-semibold text-muted">Report type<select className={inputClass + " mt-1 block w-full"} value={exportSettingsDraft.format} onChange={(event) => { setExportSettingsDraft((current) => ({ ...current, format: event.target.value as AnalysisExportFormat })); setExportSettingsSaved(false); }}><option value="merit-pdf">General Merit List · PDF</option><option value="points-pdf">Points Merit List · PDF</option><option value="subject-levels-pdf">Subject Levels · PDF</option><option value="merit-excel">Merit List · Excel</option><option value="merit-csv">Merit List · CSV</option></select></label>
+            <label className="text-xs font-semibold text-muted">Page layout<select className={inputClass + " mt-1 block w-full"} value={exportSettingsDraft.orientation} onChange={(event) => { setExportSettingsDraft((current) => ({ ...current, orientation: event.target.value as AnalysisExportSettings["orientation"] })); setExportSettingsSaved(false); }}><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></label>
+            <label className="flex items-center gap-2 rounded-md border border-line bg-paper px-3 py-2 text-sm"><input type="checkbox" checked={exportSettingsDraft.includeUnmarked} onChange={(event) => { setExportSettingsDraft((current) => ({ ...current, includeUnmarked: event.target.checked })); setExportSettingsSaved(false); }} />Include learners with no marks</label>
+            <label className="flex items-center gap-2 rounded-md border border-line bg-paper px-3 py-2 text-sm"><input type="checkbox" checked={exportSettingsDraft.includeAnalytics} onChange={(event) => { setExportSettingsDraft((current) => ({ ...current, includeAnalytics: event.target.checked })); setExportSettingsSaved(false); }} />Include graphs and analytics in PDF</label>
+          </div>
+          <p className="text-xs text-muted">The preview always reflects the selected class, stream, term and assessment above. The analytics option controls PDF content; the on-screen preview remains available before downloading.</p>
+          <button type="button" className="rounded-md border border-navy bg-navy px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800" onClick={applyAndSaveExportSettings}>Apply & save settings</button>{exportSettingsSaved ? <span role="status" className="ml-3 text-sm text-emerald-700">Applied and saved for this browser.</span> : null}
+        </div> : exportTab === "preview" ? <div role="tabpanel" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-paper p-3"><div><p className="font-semibold text-navy">{exportFormatLabel}</p><p className="text-xs text-muted">{grade?.name ?? "Selected class"}{streamId ? ` · ${ws.streams.find((item) => item.id === streamId)?.name ?? ""}` : " · All streams"} · {meritPeriod} · {exportRows.length} learners · {exportSettings.orientation}</p></div><button type="button" disabled={pdfBusy || !exportRows.length} className="rounded-md border border-emerald-800 bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60" onClick={() => void downloadSelectedAnalysis()}>{pdfBusy ? "Preparing report…" : `Download ${exportFormatLabel}`}</button></div>
+          {exportSettingsDirty ? <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">You have changed selections. Apply and save them in the Selections tab to update this preview and the next download.</p> : null}
+          <div className="flex flex-wrap gap-2 text-[11px] font-semibold"><span className="rounded bg-blue-50 px-2 py-1 text-blue-800 ring-1 ring-blue-200">Marks · blue</span><span className="rounded bg-purple-50 px-2 py-1 text-purple-800 ring-1 ring-purple-200">Points · purple</span><span className="rounded bg-orange-50 px-2 py-1 text-orange-800 ring-1 ring-orange-200">Levels · orange</span></div>
+          <div className="max-h-[30rem] overflow-auto rounded border border-line"><table className="min-w-max w-full text-left text-xs"><thead className="sticky top-0 bg-paper text-[10px] uppercase text-muted"><tr><th className="whitespace-nowrap px-2 py-2">Pos</th><th className="whitespace-nowrap px-2 py-2">No.</th><th className="whitespace-nowrap px-2 py-2">Admission</th><th className="whitespace-nowrap px-2 py-2">Learner</th><th className="whitespace-nowrap px-2 py-2">Stream</th>{subjects.map((subject) => <th key={subject.id} className="whitespace-nowrap bg-blue-700 px-2 py-2 text-white">{subject.shortName}</th>)}<th className="whitespace-nowrap bg-blue-700 px-2 py-2 text-white">Mean</th><th className="whitespace-nowrap bg-purple-700 px-2 py-2 text-white">Points</th><th className="whitespace-nowrap bg-orange-600 px-2 py-2 text-white">Level</th></tr></thead><tbody>{exportRows.map((row, index) => <tr key={row.learner.id} className={`border-t border-line ${index % 2 ? "bg-paper/60" : ""}`}><td className="whitespace-nowrap px-2 py-1.5">{rankOf(row)}</td><td className="whitespace-nowrap px-2 py-1.5">{row.learner.roll}</td><td className="whitespace-nowrap px-2 py-1.5">{row.learner.admissionNumber || "—"}</td><td className="whitespace-nowrap px-2 py-1.5 font-medium">{row.learner.fullName}</td><td className="whitespace-nowrap px-2 py-1.5">{ws.streams.find((stream) => stream.id === row.learner.streamId)?.name ?? "—"}</td>{subjects.map((subject) => { const cell = row.cells.find((item) => item.subjectId === subject.id); const score = mode === "avg" ? cell?.avg : cell?.byExam[mode]; return <td key={subject.id} className="whitespace-nowrap bg-blue-50/70 px-2 py-1.5 font-medium text-blue-800">{score == null ? "—" : `${mode === "avg" ? score.toFixed(0) : score} · ${cell?.level ?? "—"} · ${cell?.points ?? "—"}p`}</td>; })}<td className="whitespace-nowrap bg-blue-50 px-2 py-1.5 font-semibold text-blue-800">{fmt(valueOf(row))}</td><td className="whitespace-nowrap bg-purple-50 px-2 py-1.5 font-semibold text-purple-800">{row.totalPoints ?? "—"}</td><td className="whitespace-nowrap bg-orange-50 px-2 py-1.5">{row.level ?? "—"}</td></tr>)}</tbody></table></div>
+        </div> : <div role="tabpanel" className="rounded-md border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-4"><p className="text-xs font-bold uppercase tracking-wide text-emerald-800">Quick download · one tap</p><h3 className="mt-1 font-serif text-xl text-navy">Download Merit List</h3><p className="mt-1 text-sm text-muted">Download the selected class and stream using the last applied settings. You can preview it first at any time.</p><div className="mt-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-indigo-100 px-2.5 py-1 font-semibold text-indigo-900">{exportFormatLabel}</span><span className="rounded-full bg-sky-100 px-2.5 py-1 font-semibold text-sky-900">{grade?.name ?? "Selected class"}{streamId ? ` · ${ws.streams.find((item) => item.id === streamId)?.name ?? ""}` : " · All streams"}</span><span className="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-900">{exportRows.length} learners · {exportSettings.orientation}</span></div><button type="button" disabled={pdfBusy || !exportRows.length} className="mt-4 rounded-md border border-emerald-800 bg-emerald-700 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60" onClick={() => void downloadSelectedAnalysis()}>{pdfBusy ? "Preparing report…" : `Download ${exportFormatLabel}`}</button></div>}
+      </section> : null}
       <div className="no-print"><PeriodBar ws={ws} yearId={period.yearId} termId={period.termId} onYear={period.setYearId} onTerm={period.setTermId} gradeId={gradeId} onGrade={(id) => { setGradeId(id); setStreamId(""); }} /></div>
       <div className="grid gap-2 sm:grid-cols-3">
         {termBook.map((item) => (
