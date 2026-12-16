@@ -73,7 +73,7 @@ export function StudentsProgressView({ ws: sourceWs, flash }: Gate) {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     link.href = url;
     const label = scope === "grade" ? sourceWs.grades.find((grade) => grade.id === gradeFilter)?.name : scope === "stream" ? sourceWs.streams.find((stream) => stream.id === streamFilter)?.name : `${sourceWs.grades.find((grade) => grade.id === gradeFilter)?.name}-${sourceWs.streams.find((stream) => stream.id === streamFilter)?.name}`;
-    link.download = `mukuyu-students-progress-${scope}-${String(label || "selection").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase()}.csv`;
+    link.download = `kiwanja-students-progress-${scope}-${String(label || "selection").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase()}.csv`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
     flash(`Students progress downloaded for the selected ${scope}.`);
@@ -139,7 +139,7 @@ export function StudentsProgressView({ ws: sourceWs, flash }: Gate) {
       doc.setFontSize(7);
       doc.text(`Page ${page}`, pageWidth - margin, pageHeight - 5, { align: "right" });
       const label = scope === "grade" ? sourceWs.grades.find((grade) => grade.id === gradeFilter)?.name : scope === "stream" ? sourceWs.streams.find((stream) => stream.id === streamFilter)?.name : `${sourceWs.grades.find((grade) => grade.id === gradeFilter)?.name}-${sourceWs.streams.find((stream) => stream.id === streamFilter)?.name}`;
-      doc.save(`mukuyu-students-progress-${scope}-${String(label || "selection").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase()}.pdf`);
+      doc.save(`kiwanja-students-progress-${scope}-${String(label || "selection").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase()}.pdf`);
       flash(`Students progress PDF downloaded for the selected ${scope}.`);
     } catch (error) {
       flash(errText(error), true);
