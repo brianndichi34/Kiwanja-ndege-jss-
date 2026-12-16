@@ -16,6 +16,7 @@ import { TimetableView } from "@/components/school/timetable-view";
 import { SchoolServicesView } from "@/components/school/school-services-view";
 import { ParentFeedbackView } from "@/components/school/parent-feedback-view";
 import { NotificationsView } from "@/components/school/notifications-view";
+import { StudentsProgressView } from "@/components/school/students-progress-view";
 import { StaffMusicDock } from "@/components/school/music-dock";
 import { getNotificationUnreadCount, getStaffMusic, getWelcomePage, getWorkspace, logout } from "@/lib/school/api";
 import { visibleViews, type Workspace } from "@/lib/school/model";
@@ -28,6 +29,7 @@ const LABELS: Record<string, string> = {
   learners: "Learners",
   marks: "Enter marks",
   analysis: "Analysis",
+  "students-progress": "Students progress",
   reports: "Report cards",
   marklists: "Mark lists",
   staff: "Staff",
@@ -330,6 +332,7 @@ function PortalPage() {
           {current === "learners" ? <LearnersView {...gate} /> : null}
           {current === "marks" ? <MarksView {...gate} /> : null}
           {current === "analysis" ? <AnalysisView {...gate} /> : null}
+          {current === "students-progress" ? <StudentsProgressView {...gate} /> : null}
           {current === "reports" ? <ReportsView {...gate} /> : null}
           {current === "marklists" ? <MarklistsView {...gate} /> : null}
           {current === "staff" ? <StaffView {...gate} /> : null}
