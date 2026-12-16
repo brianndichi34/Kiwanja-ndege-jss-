@@ -14,6 +14,7 @@ import { MusicStudioCard } from "@/components/school/music-studio";
 import { PlaylistManagerCard } from "@/components/school/playlist-manager";
 import { AdminAutomationCards } from "@/components/school/admin-automation-cards";
 import { SchoolLogo } from "@/components/school/logo";
+import { DEFAULT_REPORT_CARD_COLORS, reportCardColors, reportLevelColorMap } from "@/lib/school/report-card-presentation";
 
 export function SettingsView({ ws, refresh, flash, onWelcomeChange }: Gate) {
   const [manualBackupFormat, setManualBackupFormat] = useState<"zip" | "json">("zip");
@@ -647,6 +648,14 @@ function ReportOptionsCard({ ws, flash, refresh }: Pick<Gate, "ws" | "flash" | "
   const [showCustom, setShowCustom] = useState(Boolean(ws.profile.showCustomRemarks));
   const [showStamp, setShowStamp] = useState(ws.profile.showStamp !== false);
   const [stampPosition, setStampPosition] = useState<"lower_left" | "lower_middle" | "top_center">(ws.profile.stampPosition || "lower_middle");
+  const savedColors = reportCardColors(ws.profile);
+  const levelCodes = [...new Set(ws.bands.map((band) => band.code.trim().toUpperCase()).filter(Boolean))];
+  const [reportMarksColor, setReportMarksColor] = useState(savedColors.marks);
+  const [reportTotalMarksColor, setReportTotalMarksColor] = useState(savedColors.totalMarks);
+  const [reportPointsColor, setReportPointsColor] = useState(savedColors.points);
+  const [reportLevelsColor, setReportLevelsColor] = useState(savedColors.levels);
+  const [reportPositionColor, setReportPositionColor] = useState(savedColors.positions);
+  const [reportLevelColors, setReportLevelColors] = useState(() => reportLevelColorMap(ws.profile, levelCodes));
   const missingInitials = [...new Map(ws.assignments
     .filter((assignment) => (assignment.kind === "subject_teacher" || assignment.kind === "hod") && assignment.subjectId)
     .map((assignment) => {
@@ -670,8 +679,14 @@ function ReportOptionsCard({ ws, flash, refresh }: Pick<Gate, "ws" | "flash" | "
         showCustomRemarks: showCustom,
         showStamp,
         stampPosition,
+        reportMarksColor,
+        reportTotalMarksColor,
+        reportPointsColor,
+        reportLevelsColor,
+        reportPositionColor,
+        reportLevelColors,
       } });
-      flash("Report layout saved."); await refresh();
+      flash("Report layout and Analysis colours saved for the whole school."); await refresh();
     } catch (error) { flash(errText(error), true); }
   }}>
     <h2 className="font-serif text-xl text-navy">Advanced report layout</h2>
@@ -704,8 +719,24 @@ function ReportOptionsCard({ ws, flash, refresh }: Pick<Gate, "ws" | "flash" | "
         </select>
       </label>
     </div>
-    <button className={btnClass} type="submit">Save report layout and stamp settings</button>
+    <div className="rounded-md border border-sky-200 bg-sky-50/60 p-3 space-y-3">
+      <div><h3 className="font-semibold text-navy">Analysis & report colours</h3><p className="text-xs text-muted">These Mukuyu-style semantic colours are used in Analysis previews and report-card mark presentation. They are saved school-wide.</p></div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ReportColorField label="Marks" value={reportMarksColor} onChange={setReportMarksColor} />
+        <ReportColorField label="Total marks" value={reportTotalMarksColor} onChange={setReportTotalMarksColor} />
+        <ReportColorField label="Points" value={reportPointsColor} onChange={setReportPointsColor} />
+        <ReportColorField label="Levels" value={reportLevelsColor} onChange={setReportLevelsColor} />
+        <ReportColorField label="Positions" value={reportPositionColor} onChange={setReportPositionColor} />
+      </div>
+      {levelCodes.length ? <div><p className="text-sm font-semibold">Grading-level colours</p><div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{levelCodes.map((code) => <ReportColorField key={code} label={code} value={reportLevelColors[code] || reportLevelsColor} onChange={(color) => setReportLevelColors((current) => ({ ...current, [code]: color }))} />)}</div></div> : null}
+      <div className="flex flex-wrap items-center gap-2"><div className="flex flex-wrap gap-2 text-[11px] font-semibold">{[["Marks", reportMarksColor], ["Total", reportTotalMarksColor], ["Points", reportPointsColor], ["Levels", reportLevelsColor], ["Positions", reportPositionColor]].map(([label, color]) => <span key={label} className="rounded border border-white px-2 py-1" style={{ color: color as string, backgroundColor: `color-mix(in srgb, ${color as string} 12%, white)` }}>{label}</span>)}</div><button className={btnGhost} type="button" onClick={() => { setReportMarksColor(DEFAULT_REPORT_CARD_COLORS.marks); setReportTotalMarksColor(DEFAULT_REPORT_CARD_COLORS.totalMarks); setReportPointsColor(DEFAULT_REPORT_CARD_COLORS.points); setReportLevelsColor(DEFAULT_REPORT_CARD_COLORS.levels); setReportPositionColor(DEFAULT_REPORT_CARD_COLORS.positions); setReportLevelColors(reportLevelColorMap({}, levelCodes)); }}>Restore default colours</button></div>
+    </div>
+    <button className={btnClass} type="submit">Save report layout and colour settings</button>
   </form>;
+}
+
+function ReportColorField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return <label className="block text-sm">{label}<span className="mt-1 flex items-center gap-2"><input className="h-10 w-14 cursor-pointer rounded border border-line bg-white p-1" type="color" value={value} onChange={(event) => onChange(event.target.value)} /><code className="text-xs text-muted">{value}</code></span></label>;
 }
 
 function CalendarCard({ ws, flash, refresh }: Pick<Gate, "ws" | "flash" | "refresh">) {

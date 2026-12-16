@@ -567,6 +567,7 @@ export const getWorkspace = createServerFn({ method: "GET" }).handler(async (): 
       show_subject_teacher_initials as "showSubjectTeacherInitials", show_subject_rank as "showSubjectRank",
       show_subject_spotlight as "showSubjectSpotlight", show_previous_term as "showPreviousTerm",
       show_attendance as "showAttendance", show_custom_remarks as "showCustomRemarks", show_stamp as "showStamp", stamp_position as "stampPosition",
+      report_marks_color as "reportMarksColor", report_total_marks_color as "reportTotalMarksColor", report_points_color as "reportPointsColor", report_levels_color as "reportLevelsColor", report_position_color as "reportPositionColor", report_level_colors as "reportLevelColors",
       color_t1 as "term1Color", color_t2 as "term2Color", color_t3 as "term3Color",
       whatsapp_group_enabled as "whatsappGroupEnabled", whatsapp_group_url as "whatsappGroupUrl", whatsapp_group_label as "whatsappGroupLabel"
     from school_profile where id = 1`;
@@ -2009,6 +2010,7 @@ export const getPublicReport = createServerFn({ method: "POST" })
       show_subject_teacher_initials as "showSubjectTeacherInitials", show_subject_rank as "showSubjectRank",
       show_subject_spotlight as "showSubjectSpotlight", show_previous_term as "showPreviousTerm",
       show_attendance as "showAttendance", show_custom_remarks as "showCustomRemarks", show_stamp as "showStamp", stamp_position as "stampPosition",
+        report_marks_color as "reportMarksColor", report_total_marks_color as "reportTotalMarksColor", report_points_color as "reportPointsColor", report_levels_color as "reportLevelsColor", report_position_color as "reportPositionColor", report_level_colors as "reportLevelColors",
         color_t1 as "term1Color", color_t2 as "term2Color", color_t3 as "term3Color", whatsapp_group_enabled as "whatsappGroupEnabled", whatsapp_group_url as "whatsappGroupUrl", whatsapp_group_label as "whatsappGroupLabel"
       from school_profile where id = 1`;
     const profile = profileRows[0];
@@ -2249,6 +2251,12 @@ export const saveReportOptions = createServerFn({ method: "POST" })
     showCustomRemarks?: boolean;
     showStamp?: boolean;
     stampPosition?: string;
+    reportMarksColor?: string;
+    reportTotalMarksColor?: string;
+    reportPointsColor?: string;
+    reportLevelsColor?: string;
+    reportPositionColor?: string;
+    reportLevelColors?: Record<string, string>;
   }) => input)
   .handler(async ({ data }) => {
     const me = await requireActor();
@@ -2269,7 +2277,13 @@ export const saveReportOptions = createServerFn({ method: "POST" })
       show_attendance = ${Boolean(data.showAttendance)},
       show_custom_remarks = ${Boolean(data.showCustomRemarks)},
       show_stamp = ${data.showStamp !== false},
-      stamp_position = ${["lower_left", "lower_middle", "top_center"].includes(data.stampPosition || "") ? data.stampPosition : "lower_middle"}
+      stamp_position = ${["lower_left", "lower_middle", "top_center"].includes(data.stampPosition || "") ? data.stampPosition : "lower_middle"},
+      report_marks_color = ${data.reportMarksColor || "#1d4ed8"},
+      report_total_marks_color = ${data.reportTotalMarksColor || "#0e7490"},
+      report_points_color = ${data.reportPointsColor || "#7e22ce"},
+      report_levels_color = ${data.reportLevelsColor || "#b45309"},
+      report_position_color = ${data.reportPositionColor || "#0e2a4a"},
+      report_level_colors = ${JSON.stringify(data.reportLevelColors || {})}::jsonb
       where id = 1`;
     return { ok: true };
   });

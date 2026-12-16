@@ -76,6 +76,12 @@ export type Profile = {
   showCustomRemarks: boolean;
   showStamp?: boolean;
   stampPosition?: "lower_left" | "lower_middle" | "top_center";
+  reportMarksColor?: string;
+  reportTotalMarksColor?: string;
+  reportPointsColor?: string;
+  reportLevelsColor?: string;
+  reportPositionColor?: string;
+  reportLevelColors?: Record<string, string>;
   term1Color?: string;
   term2Color?: string;
   term3Color?: string;
