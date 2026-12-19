@@ -69,6 +69,7 @@ export function SettingsView({ ws, refresh, flash, onWelcomeChange }: Gate) {
       {can(ws.me, "settings") ? (
         <>
           <ProfileCard profile={ws.profile} flash={flash} refresh={refresh} />
+          <LinkPreviewLogoCard profile={ws.profile} flash={flash} refresh={refresh} />
           <StreamsCard ws={ws} flash={flash} refresh={refresh} />
           <SubjectsCard ws={ws} flash={flash} refresh={refresh} />
           <ExamsCard ws={ws} flash={flash} refresh={refresh} />
@@ -898,6 +899,55 @@ function ProfileCard({ profile, flash, refresh }: { profile: Profile; flash: Gat
     </form>
   );
 }
+
+function LinkPreviewLogoCard({ profile, flash, refresh }: { profile: Profile; flash: Gate["flash"]; refresh: () => Promise<void> }) {
+  const [logo, setLogo] = useState(profile.linkLogoData || "");
+  const [logoName, setLogoName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const preview = logo || "/kiwanja-ndege-report-logo-v2.png";
+
+  async function choose(file?: File) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) { flash("Choose an image file for the link-preview logo.", true); return; }
+    try {
+      const raw = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(reader.error || new Error("Unable to read that image."));
+        reader.readAsDataURL(file);
+      });
+      const compact = await compactReportLogo(raw);
+      if (compact.length > 1000000) { flash("That image is still too large after optimization. Choose a smaller image.", true); return; }
+      setLogo(compact);
+      setLogoName(file.name);
+    } catch (error) { flash(errText(error), true); }
+  }
+
+  async function save() {
+    setBusy(true);
+    try {
+      await saveProfile({ data: { ...profile, linkLogoData: logo } });
+      flash("Link-preview logo saved. New WhatsApp and social previews will use this logo.");
+      await refresh();
+    } catch (error) { flash(errText(error), true); }
+    finally { setBusy(false); }
+  }
+
+  return <section className="rounded-xl border-2 border-cyan-200 bg-gradient-to-r from-cyan-50 via-white to-blue-50 p-4 space-y-3">
+    <p className="text-xs font-bold uppercase tracking-[.18em] text-cyan-800">Public link previews</p>
+    <h2 className="font-serif text-xl text-navy">Link-preview logo</h2>
+    <p className="text-sm text-muted">This is the logo shown when the portal link is pasted into WhatsApp, Facebook, or another social platform. It is separate from the report-card logo and the installed app icon.</p>
+    <div className="flex flex-wrap items-center gap-4 rounded-lg border border-cyan-200 bg-white p-3">
+      <img src={preview} alt="Link-preview logo" className="size-28 rounded-full border border-cyan-200 bg-white object-contain p-1 shadow-sm" />
+      <div className="space-y-2">
+        <label className={`${btnClass} inline-flex cursor-pointer items-center gap-2 bg-info hover:bg-navy`}><span aria-hidden="true">▣</span> Choose link logo<input className="sr-only" type="file" accept="image/*" onChange={(event) => { const file = event.target.files?.[0]; event.currentTarget.value = ""; void choose(file); }} /></label>
+        <p className="text-xs text-muted">{logoName || (logo ? "Updated logo selected" : "Using the official Kiwanja Ndege logo with P.O. Box 32 - 50108 Lugari")}</p>
+      </div>
+    </div>
+    <div className="flex flex-wrap gap-2"><button className={btnClass} type="button" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save link-preview logo"}</button><button className={btnGhost} type="button" disabled={busy || !logo} onClick={() => { setLogo(""); setLogoName(""); }}>Restore official logo</button></div>
+  </section>;
+}
+
 
 async function compactReportLogo(source: string) {
   if (!source || typeof Image === "undefined" || typeof document === "undefined") return source;

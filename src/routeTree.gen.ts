@@ -16,6 +16,7 @@ import { Route as ApiAppIconRouteImport } from './routes/api/app-icon'
 import { Route as ApiAppManifestRouteImport } from './routes/api/app-manifest'
 import { Route as ApiCronBackupRouteImport } from './routes/api/cron-backup'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiLinkLogoRouteImport } from './routes/api/link-logo'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -52,6 +53,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLinkLogoRoute = ApiLinkLogoRouteImport.update({
+  id: '/api/link-logo',
+  path: '/api/link-logo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -61,6 +67,7 @@ export interface FileRoutesByFullPath {
   '/api/app-manifest': typeof ApiAppManifestRoute
   '/api/cron-backup': typeof ApiCronBackupRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/link-logo': typeof ApiLinkLogoRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -70,6 +77,7 @@ export interface FileRoutesByTo {
   '/api/app-manifest': typeof ApiAppManifestRoute
   '/api/cron-backup': typeof ApiCronBackupRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/link-logo': typeof ApiLinkLogoRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -80,6 +88,7 @@ export interface FileRoutesById {
   '/api/app-manifest': typeof ApiAppManifestRoute
   '/api/cron-backup': typeof ApiCronBackupRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/link-logo': typeof ApiLinkLogoRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -91,6 +100,7 @@ export interface FileRouteTypes {
     | '/api/app-manifest'
     | '/api/cron-backup'
     | '/api/health'
+    | '/api/link-logo'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -100,6 +110,7 @@ export interface FileRouteTypes {
     | '/api/app-manifest'
     | '/api/cron-backup'
     | '/api/health'
+    | '/api/link-logo'
   id:
     | '__root__'
     | '/'
@@ -109,6 +120,7 @@ export interface FileRouteTypes {
     | '/api/app-manifest'
     | '/api/cron-backup'
     | '/api/health'
+    | '/api/link-logo'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -119,6 +131,7 @@ export interface RootRouteChildren {
   ApiAppManifestRoute: typeof ApiAppManifestRoute
   ApiCronBackupRoute: typeof ApiCronBackupRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiLinkLogoRoute: typeof ApiLinkLogoRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -172,6 +185,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/link-logo': {
+      id: '/api/link-logo'
+      path: '/api/link-logo'
+      fullPath: '/api/link-logo'
+      preLoaderRoute: typeof ApiLinkLogoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -183,6 +203,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAppManifestRoute: ApiAppManifestRoute,
   ApiCronBackupRoute: ApiCronBackupRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiLinkLogoRoute: ApiLinkLogoRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

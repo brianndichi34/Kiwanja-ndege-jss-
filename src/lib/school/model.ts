@@ -57,6 +57,7 @@ export type Profile = {
   homeNote: string;
   publicBaseUrl: string;
   logoData: string;
+  linkLogoData?: string;
   activeYearId: string;
   activeTermId: string;
   showQr: boolean;
