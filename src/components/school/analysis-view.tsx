@@ -320,7 +320,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
       const modeName = mode === "avg" ? "average" : exams.find((exam) => exam.id === mode)?.name ?? mode;
       await downloadMeritListPdf({
         fileName: `${grade?.name ?? "class"}-${modeName}-merit-list.pdf`.replace(/[^a-zA-Z0-9._-]+/g, "_"),
-        profile: ws.profile,
+        profile: analysisProfile,
         logo: await logoDataUrl(ws.profile.logoData),
         title: `${meritTitle} (${modeName})`,
         periodLabel: meritPeriod,
@@ -406,14 +406,14 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
         scores: subjects.map((subject) => {
           const cell = row.cells.find((item) => item.subjectId === subject.id);
           const score = mode === "avg" ? cell?.avg : cell?.byExam[mode];
-          return `${score == null ? "—" : Number(score.toFixed(0))} · ${cell?.level ?? "—"} (${cell?.points ?? "—"} pts)`;
+          return `${score == null ? "—" : Number(score.toFixed(0))} (${cell?.level ?? "—"} · ${cell?.points ?? "—"} pts)`;
         }),
         mean: row.totalPoints == null ? "—" : String(row.totalPoints),
         level: `${row.level ?? "—"} · ${row.levelPoints ?? "—"} pts`,
       }));
       await downloadMeritListPdf({
         fileName: `${grade.name}-${mode}-points-merit-list.pdf`.replace(/[^a-zA-Z0-9._-]+/g, "_"),
-        profile: ws.profile,
+        profile: analysisProfile,
         logo: await logoDataUrl(ws.profile.logoData),
         title: `POINTS-BASED MERIT LIST — ${grade.name}${streamId ? ` · ${ws.streams.find((item) => item.id === streamId)?.name ?? ""}` : " · All streams"}`,
         periodLabel: `${meritPeriod} · Rank by total subject points; level points shown`,
@@ -494,7 +494,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
       const modeName = mode === "avg" ? "average" : exams.find((exam) => exam.id === mode)?.name ?? mode;
       await downloadSubjectLevelMeritListPdf({
         fileName: `${grade.name}-${modeName}-subject-level-merit-list.pdf`.replace(/[^a-zA-Z0-9._-]+/g, "_"),
-        profile: ws.profile,
+        profile: analysisProfile,
         logo: await logoDataUrl(ws.profile.logoData),
         title: `SUBJECT LEVEL MERIT LIST — ${grade.name}${streamId ? ` · ${ws.streams.find((item) => item.id === streamId)?.name ?? ""}` : " · All streams"}`,
         periodLabel: `${meritPeriod} · Overall merit ranked, subject levels averaged across the active assessments`,
@@ -530,7 +530,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
           admission: row.learner.admissionNumber ?? "",
           name: row.learner.fullName,
           stream: ws.streams.find((item) => item.id === row.learner.streamId)?.name ?? "",
-          subjectScores: subjects.map((subject) => { const cell = row.cells.find((item) => item.subjectId === subject.id); const score = mode === "avg" ? cell?.avg : cell?.byExam[mode]; const level = score == null ? null : bandFor(score, ws.bands)?.code ?? null; return `${score == null ? "—" : Number.isInteger(score) ? score : Number(score.toFixed(2))} · ${level ?? "—"}`; }),
+          subjectScores: subjects.map((subject) => { const cell = row.cells.find((item) => item.subjectId === subject.id); const score = mode === "avg" ? cell?.avg : cell?.byExam[mode]; const level = score == null ? null : bandFor(score, ws.bands)?.code ?? null; return `${score == null ? "—" : Number.isInteger(score) ? score : Number(score.toFixed(2))} (${level ?? "—"})`; }),
           mean: fmt(valueOf(row)),
           level: row.level ?? "—",
         })),
