@@ -6,16 +6,23 @@ import { btnGhost, errText, inputClass } from "@/components/school/gate";
 import { logoDataUrl } from "@/lib/school/brand";
 import { writeXlsxFromMatrix } from "@/lib/school/sheet";
 import { downloadMeritListPdf, downloadSubjectLevelMeritListPdf } from "@/lib/school/pdf";
-import { saveProfile } from "@/lib/school/api";
+import { saveProfile, saveReportOptions } from "@/lib/school/api";
 import { ANALYSIS_EXPORT_SETTINGS_KEY, DEFAULT_ANALYSIS_EXPORT_SETTINGS, normalizeAnalysisExportSettings, type AnalysisExportFormat, type AnalysisExportSettings } from "@/lib/school/analysis-export-settings";
 import { PeriodBar, useSchoolPeriod } from "@/components/school/period-bar";
 import { bandFor, buildBoards, decorate, fmt, meanOf, periodMarks, sortByPerformance, type Decorated, learnersForYear } from "@/lib/school/model";
-import { reportCardColors, reportLevelColor } from "@/lib/school/report-card-presentation";
+import { DEFAULT_REPORT_CARD_COLORS, reportCardColors, reportLevelColor, reportLevelColorMap, type ReportCardColors } from "@/lib/school/report-card-presentation";
 
 export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
-  const colors = reportCardColors(ws.profile);
+  const savedColors = reportCardColors(ws.profile);
+  const levelCodes = [...new Set(ws.bands.map((band) => band.code.trim().toUpperCase()).filter(Boolean))];
+  const [analysisColorDraft, setAnalysisColorDraft] = useState<ReportCardColors>(() => savedColors);
+  const [analysisLevelColors, setAnalysisLevelColors] = useState<Record<string, string>>(() => reportLevelColorMap(ws.profile, levelCodes));
+  const [analysisColoursSaved, setAnalysisColoursSaved] = useState(false);
+  const colors = analysisColorDraft;
+  const analysisProfile = { ...ws.profile, reportMarksColor: colors.marks, reportTotalMarksColor: colors.totalMarks, reportPointsColor: colors.points, reportLevelsColor: colors.levels, reportPositionColor: colors.positions, reportLevelColors: analysisLevelColors };
   const subjects = [...ws.subjects].sort((a, b) => a.sort - b.sort);
   const canDownload = canActorAccess(ws.roleAccess, ws.me.role, "analysis", "download");
+  const canManageAnalysisColours = ws.me.role === "super_admin" || ws.me.isDeputy || (ws.me.role === "admin" && ws.me.privSettings);
   const allExams = [...ws.exams].sort((a, b) => a.sort - b.sort);
   const period = useSchoolPeriod(ws);
   const configuredAssessments = ws.termAssessments.filter((item) => item.yearId === period.yearId && item.termId === period.termId);
@@ -26,10 +33,12 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
   const [mode, setMode] = useState(exams[0]?.id ?? "avg");
   const [learnerSearch, setLearnerSearch] = useState("");
   const [levelFilter, setLevelFilter] = useState("all");
+  const [learnerFocus, setLearnerFocus] = useState<"all" | "at-risk" | "high-achievers" | "unscored">("all");
   const [rankSort, setRankSort] = useState<"performance" | "name" | "roll">("performance");
   const [showAdmission, setShowAdmission] = useState(true);
+  const [tableDensity, setTableDensity] = useState<"comfortable" | "compact">("comfortable");
   const [gradeAnalysisShowPosition, setGradeAnalysisShowPosition] = useState(ws.profile.gradeAnalysisShowPosition !== false);
-  const [exportTab, setExportTab] = useState<"selections" | "download" | "preview">("selections");
+  const [exportTab, setExportTab] = useState<"selections" | "colours" | "download" | "preview">("selections");
   const [exportSettingsDraft, setExportSettingsDraft] = useState<AnalysisExportSettings>(() => readAnalysisExportSettings());
   const [exportSettings, setExportSettings] = useState<AnalysisExportSettings>(() => readAnalysisExportSettings());
   const [exportSettingsSaved, setExportSettingsSaved] = useState(false);
@@ -70,7 +79,8 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
   const ranked = rankedAll.filter((row) => {
     const query = learnerSearch.trim().toLocaleLowerCase();
     const matchesSearch = !query || [row.learner.fullName, row.learner.admissionNumber ?? "", String(row.learner.roll)].some((value) => value.toLocaleLowerCase().includes(query));
-    return matchesSearch && (levelFilter === "all" || (row.level ?? "Unassigned") === levelFilter);
+    const matchesFocus = learnerFocus === "all" || (learnerFocus === "at-risk" && row.avgMean != null && row.avgMean < 50) || (learnerFocus === "high-achievers" && row.avgMean != null && row.avgMean >= 80) || (learnerFocus === "unscored" && row.avgMean == null);
+    return matchesSearch && matchesFocus && (levelFilter === "all" || (row.level ?? "Unassigned") === levelFilter);
   }).sort((a, b) => rankSort === "name" ? a.learner.fullName.localeCompare(b.learner.fullName) : rankSort === "roll" ? a.learner.roll - b.learner.roll : (valueOf(b) ?? -1) - (valueOf(a) ?? -1));
   const rankOf = (row: Decorated) => {
     const score = valueOf(row);
@@ -162,6 +172,41 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
       flash("Grade analysis download setting saved.");
       await refreshWorkspace();
     } catch (error) { flash(errText(error), true); }
+  }
+
+  async function saveAnalysisColours() {
+    if (!canManageAnalysisColours) return;
+    try {
+      await saveReportOptions({ data: {
+        reportExamCount: ws.profile.reportExamCount || 1,
+        showTeacherInitials: Boolean(ws.profile.showTeacherInitials),
+        showMarkLevels: ws.profile.showMarkLevels !== false,
+        showMarkPoints: Boolean(ws.profile.showMarkPoints),
+        showSubjectTeacherInitials: Boolean(ws.profile.showSubjectTeacherInitials),
+        showSubjectRank: Boolean(ws.profile.showSubjectRank),
+        showSubjectSpotlight: Boolean(ws.profile.showSubjectSpotlight),
+        showPreviousTerm: Boolean(ws.profile.showPreviousTerm),
+        showAttendance: Boolean(ws.profile.showAttendance),
+        showCustomRemarks: Boolean(ws.profile.showCustomRemarks),
+        showStamp: ws.profile.showStamp !== false,
+        stampPosition: ws.profile.stampPosition || "lower_middle",
+        reportMarksColor: analysisColorDraft.marks,
+        reportTotalMarksColor: analysisColorDraft.totalMarks,
+        reportPointsColor: analysisColorDraft.points,
+        reportLevelsColor: analysisColorDraft.levels,
+        reportPositionColor: analysisColorDraft.positions,
+        reportLevelColors: analysisLevelColors,
+      } });
+      setAnalysisColoursSaved(true);
+      flash("Analysis colours saved for the whole school.");
+      await refreshWorkspace();
+    } catch (error) { flash(errText(error), true); }
+  }
+
+  function resetAnalysisColours() {
+    setAnalysisColorDraft({ ...DEFAULT_REPORT_CARD_COLORS });
+    setAnalysisLevelColors(reportLevelColorMap({}, levelCodes));
+    setAnalysisColoursSaved(false);
   }
 
   function downloadGradeAnalysis() {
@@ -524,6 +569,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
         <div><h2 className="font-serif text-xl text-navy">Analysis downloads</h2><p className="text-sm text-muted">Choose a report, save your settings, then preview the learner rows and analytics before downloading.</p></div>
         <div role="tablist" aria-label="Analysis download setup" className="flex flex-wrap gap-2 border-b border-line">
           <button type="button" role="tab" aria-selected={exportTab === "selections"} className={`rounded-t-md border-b-2 px-3 py-2 text-sm font-semibold ${exportTab === "selections" ? "border-indigo-700 bg-indigo-50 text-indigo-900" : "border-transparent text-indigo-700 hover:bg-indigo-50"}`} onClick={() => setExportTab("selections")}>Selections</button>
+          <button type="button" role="tab" aria-selected={exportTab === "colours"} className={`rounded-t-md border-b-2 px-3 py-2 text-sm font-semibold ${exportTab === "colours" ? "border-fuchsia-700 bg-fuchsia-50 text-fuchsia-900" : "border-transparent text-fuchsia-700 hover:bg-fuchsia-50"}`} onClick={() => setExportTab("colours")}>Colour settings</button>
           <button type="button" role="tab" aria-selected={exportTab === "download"} className={`rounded-t-md border-b-2 px-3 py-2 text-sm font-semibold ${exportTab === "download" ? "border-emerald-700 bg-emerald-50 text-emerald-900" : "border-transparent text-emerald-800 hover:bg-emerald-50"}`} onClick={() => setExportTab("download")}>Download Merit List</button>
           <button type="button" role="tab" aria-selected={exportTab === "preview"} className={`rounded-t-md border-b-2 px-3 py-2 text-sm font-semibold ${exportTab === "preview" ? "border-amber-600 bg-amber-50 text-amber-900" : "border-transparent text-amber-800 hover:bg-amber-50"}`} onClick={() => setExportTab("preview")}>Preview & analytics ({exportRows.length})</button>
         </div>
@@ -536,11 +582,18 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
           </div>
           <p className="text-xs text-muted">The preview always reflects the selected class, stream, term and assessment above. The analytics option controls PDF content; the on-screen preview remains available before downloading.</p>
           <button type="button" className="rounded-md border border-navy bg-navy px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800" onClick={applyAndSaveExportSettings}>Apply & save settings</button>{exportSettingsSaved ? <span role="status" className="ml-3 text-sm text-emerald-700">Applied and saved for this browser.</span> : null}
+        </div> : exportTab === "colours" ? <div role="tabpanel" className="space-y-4">
+          <div><h3 className="font-serif text-xl text-navy">Analysis colour dashboard</h3><p className="text-sm text-muted">Choose a separate colour for marks, points, levels, totals and positions. These colours are used in the live Analysis tables and downloaded reports.</p></div>
+          {!canManageAnalysisColours ? <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Only the Super Admin, Deputy Super Admin, or an Admin with Settings permission can save school-wide colour changes. You can still preview the current palette.</p> : null}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{([['marks', 'Marks'], ['totalMarks', 'Total marks'], ['points', 'Points'], ['levels', 'Levels'], ['positions', 'Positions']] as const).map(([key, label]) => <ColorField key={key} label={label} value={analysisColorDraft[key]} onChange={(value) => { setAnalysisColorDraft((current) => ({ ...current, [key]: value })); setAnalysisColoursSaved(false); }} />)}</div>
+          <div><p className="text-sm font-semibold text-navy">Individual grading-level colours</p><p className="text-xs text-muted">Each level can have its own colour, so ME1, ME2, AE1 and other bands remain easy to scan.</p><div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{levelCodes.map((code) => <ColorField key={code} label={code} value={analysisLevelColors[code] || analysisColorDraft.levels} onChange={(value) => { setAnalysisLevelColors((current) => ({ ...current, [code]: value })); setAnalysisColoursSaved(false); }} />)}</div></div>
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-paper p-3"><span className="text-xs font-semibold text-muted">Live legend</span><span className="rounded border px-2 py-1 text-xs font-semibold" style={{ color: colors.marks, borderColor: colors.marks, backgroundColor: `color-mix(in srgb, ${colors.marks} 10%, white)` }}>Marks</span><span className="rounded border px-2 py-1 text-xs font-semibold" style={{ color: colors.points, borderColor: colors.points, backgroundColor: `color-mix(in srgb, ${colors.points} 10%, white)` }}>Points</span><span className="rounded border px-2 py-1 text-xs font-semibold" style={{ color: colors.levels, borderColor: colors.levels, backgroundColor: `color-mix(in srgb, ${colors.levels} 10%, white)` }}>Levels</span><span className="rounded border px-2 py-1 text-xs font-semibold" style={{ color: colors.positions, borderColor: colors.positions, backgroundColor: `color-mix(in srgb, ${colors.positions} 10%, white)` }}>Positions</span></div>
+          <div className="flex flex-wrap items-center gap-2"><button type="button" className="rounded-md border border-navy bg-navy px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60" disabled={!canManageAnalysisColours} onClick={() => void saveAnalysisColours()}>Save colour settings</button><button type="button" className={btnGhost} onClick={resetAnalysisColours}>Restore defaults</button>{analysisColoursSaved ? <span role="status" className="text-sm text-emerald-700">Saved school-wide.</span> : null}</div>
         </div> : exportTab === "preview" ? <div role="tabpanel" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-paper p-3"><div><p className="font-semibold text-navy">{exportFormatLabel}</p><p className="text-xs text-muted">{grade?.name ?? "Selected class"}{streamId ? ` · ${ws.streams.find((item) => item.id === streamId)?.name ?? ""}` : " · All streams"} · {meritPeriod} · {exportRows.length} learners · {exportSettings.orientation}</p></div><button type="button" disabled={pdfBusy || !exportRows.length} className="rounded-md border border-emerald-800 bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60" onClick={() => void downloadSelectedAnalysis()}>{pdfBusy ? "Preparing report…" : `Download ${exportFormatLabel}`}</button></div>
           {exportSettingsDirty ? <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">You have changed selections. Apply and save them in the Selections tab to update this preview and the next download.</p> : null}
           <div className="flex flex-wrap gap-2 text-[11px] font-semibold"><span className="rounded border px-2 py-1" style={{ color: colors.marks, backgroundColor: `color-mix(in srgb, ${colors.marks} 12%, white)`, borderColor: colors.marks }}>Marks</span><span className="rounded border px-2 py-1" style={{ color: colors.points, backgroundColor: `color-mix(in srgb, ${colors.points} 12%, white)`, borderColor: colors.points }}>Points</span><span className="rounded border px-2 py-1" style={{ color: colors.levels, backgroundColor: `color-mix(in srgb, ${colors.levels} 12%, white)`, borderColor: colors.levels }}>Levels</span></div>
-          <div className="max-h-[30rem] overflow-auto rounded border border-line"><table className="min-w-max w-full text-left text-xs"><thead className="sticky top-0 bg-paper text-[10px] uppercase text-muted"><tr><th className="whitespace-nowrap px-2 py-2">Pos</th><th className="whitespace-nowrap px-2 py-2">No.</th><th className="whitespace-nowrap px-2 py-2">Admission</th><th className="whitespace-nowrap px-2 py-2">Learner</th><th className="whitespace-nowrap px-2 py-2">Stream</th>{subjects.map((subject) => <th key={subject.id} className="whitespace-nowrap px-2 py-2 text-white" style={{ backgroundColor: colors.marks }}>{subject.shortName}</th>)}<th className="whitespace-nowrap px-2 py-2 text-white" style={{ backgroundColor: colors.marks }}>Mean</th><th className="whitespace-nowrap px-2 py-2 text-white" style={{ backgroundColor: colors.points }}>Points</th><th className="whitespace-nowrap px-2 py-2 text-white" style={{ backgroundColor: colors.levels }}>Level</th></tr></thead><tbody>{exportRows.map((row, index) => <tr key={row.learner.id} className={`border-t border-line ${index % 2 ? "bg-paper/60" : ""}`}><td className="whitespace-nowrap px-2 py-1.5">{rankOf(row)}</td><td className="whitespace-nowrap px-2 py-1.5">{row.learner.roll}</td><td className="whitespace-nowrap px-2 py-1.5">{row.learner.admissionNumber || "—"}</td><td className="whitespace-nowrap px-2 py-1.5 font-medium">{row.learner.fullName}</td><td className="whitespace-nowrap px-2 py-1.5">{ws.streams.find((stream) => stream.id === row.learner.streamId)?.name ?? "—"}</td>{subjects.map((subject) => { const cell = row.cells.find((item) => item.subjectId === subject.id); const score = mode === "avg" ? cell?.avg : cell?.byExam[mode]; return <td key={subject.id} className="whitespace-nowrap px-2 py-1.5 font-medium" style={{ color: colors.marks, backgroundColor: `color-mix(in srgb, ${colors.marks} 8%, white)` }}>{score == null ? "—" : <SemanticScore value={`${mode === "avg" ? score.toFixed(0) : score} · ${cell?.level ?? "—"} · ${cell?.points ?? "—"}p`} profile={ws.profile} knownCodes={ws.bands.map((band) => band.code)} />}</td>; })}<td className="whitespace-nowrap px-2 py-1.5 font-semibold" style={{ color: colors.marks, backgroundColor: `color-mix(in srgb, ${colors.marks} 8%, white)` }}>{fmt(valueOf(row))}</td><td className="whitespace-nowrap px-2 py-1.5 font-semibold" style={{ color: colors.points, backgroundColor: `color-mix(in srgb, ${colors.points} 8%, white)` }}>{row.totalPoints ?? "—"}</td><td className="whitespace-nowrap px-2 py-1.5" style={{ color: reportLevelColor(row.level ?? "", ws.profile, ws.bands.map((band) => band.code)), backgroundColor: `color-mix(in srgb, ${colors.levels} 8%, white)` }}>{row.level ?? "—"}</td></tr>)}</tbody></table></div>
+          <div className="max-h-[30rem] overflow-auto rounded border border-line"><table className="min-w-max w-full text-left text-xs"><thead className="sticky top-0 bg-paper text-[10px] uppercase text-muted"><tr><th className="whitespace-nowrap px-2 py-2">Pos</th><th className="whitespace-nowrap px-2 py-2">No.</th><th className="whitespace-nowrap px-2 py-2">Admission</th><th className="whitespace-nowrap px-2 py-2">Learner</th><th className="whitespace-nowrap px-2 py-2">Stream</th>{subjects.map((subject) => <th key={subject.id} className="whitespace-nowrap px-2 py-2 text-white" style={{ backgroundColor: colors.marks }}>{subject.shortName}</th>)}<th className="whitespace-nowrap px-2 py-2 text-white" style={{ backgroundColor: colors.marks }}>Mean</th><th className="whitespace-nowrap px-2 py-2 text-white" style={{ backgroundColor: colors.points }}>Points</th><th className="whitespace-nowrap px-2 py-2 text-white" style={{ backgroundColor: colors.levels }}>Level</th></tr></thead><tbody>{exportRows.map((row, index) => <tr key={row.learner.id} className={`border-t border-line ${index % 2 ? "bg-paper/60" : ""}`}><td className="whitespace-nowrap px-2 py-1.5" style={{ color: colors.positions }}>{rankOf(row)}</td><td className="whitespace-nowrap px-2 py-1.5">{row.learner.roll}</td><td className="whitespace-nowrap px-2 py-1.5">{row.learner.admissionNumber || "—"}</td><td className="whitespace-nowrap px-2 py-1.5 font-medium">{row.learner.fullName}</td><td className="whitespace-nowrap px-2 py-1.5">{ws.streams.find((stream) => stream.id === row.learner.streamId)?.name ?? "—"}</td>{subjects.map((subject) => { const cell = row.cells.find((item) => item.subjectId === subject.id); const score = mode === "avg" ? cell?.avg : cell?.byExam[mode]; return <td key={subject.id} className="whitespace-nowrap px-2 py-1.5 font-medium" style={{ color: colors.marks, backgroundColor: `color-mix(in srgb, ${colors.marks} 8%, white)` }}>{score == null ? "—" : <SemanticScore value={`${mode === "avg" ? score.toFixed(0) : score} · ${cell?.level ?? "—"} · ${cell?.points ?? "—"}p`} profile={analysisProfile} knownCodes={levelCodes} />}</td>; })}<td className="whitespace-nowrap px-2 py-1.5 font-semibold" style={{ color: colors.marks, backgroundColor: `color-mix(in srgb, ${colors.marks} 8%, white)` }}>{fmt(valueOf(row))}</td><td className="whitespace-nowrap px-2 py-1.5 font-semibold" style={{ color: colors.points, backgroundColor: `color-mix(in srgb, ${colors.points} 8%, white)` }}>{row.totalPoints ?? "—"}</td><td className="whitespace-nowrap px-2 py-1.5" style={{ color: reportLevelColor(row.level ?? "", analysisProfile, levelCodes), backgroundColor: `color-mix(in srgb, ${colors.levels} 8%, white)` }}>{row.level ?? "—"}</td></tr>)}</tbody></table></div>
         </div> : <div role="tabpanel" className="rounded-md border border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-4"><p className="text-xs font-bold uppercase tracking-wide text-emerald-800">Quick download · one tap</p><h3 className="mt-1 font-serif text-xl text-navy">Download Merit List</h3><p className="mt-1 text-sm text-muted">Download the selected class and stream using the last applied settings. You can preview it first at any time.</p><div className="mt-3 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-indigo-100 px-2.5 py-1 font-semibold text-indigo-900">{exportFormatLabel}</span><span className="rounded-full bg-sky-100 px-2.5 py-1 font-semibold text-sky-900">{grade?.name ?? "Selected class"}{streamId ? ` · ${ws.streams.find((item) => item.id === streamId)?.name ?? ""}` : " · All streams"}</span><span className="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-900">{exportRows.length} learners · {exportSettings.orientation}</span></div><button type="button" disabled={pdfBusy || !exportRows.length} className="mt-4 rounded-md border border-emerald-800 bg-emerald-700 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60" onClick={() => void downloadSelectedAnalysis()}>{pdfBusy ? "Preparing report…" : `Download ${exportFormatLabel}`}</button></div>}
       </section> : null}
       <div className="no-print"><PeriodBar ws={ws} yearId={period.yearId} termId={period.termId} onYear={period.setYearId} onTerm={period.setTermId} gradeId={gradeId} onGrade={(id) => { setGradeId(id); setStreamId(""); }} /></div>
@@ -570,19 +623,25 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
         <label className="min-w-[13rem] flex-1 text-xs font-semibold text-muted">Find learner
           <input className={inputClass + " mt-1 w-full"} value={learnerSearch} onChange={(event) => setLearnerSearch(event.target.value)} placeholder="Name, admission number or roll no." />
         </label>
-        <label className="text-xs font-semibold text-muted">Filter level
-          <select className={inputClass + " mt-1 block"} value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)}>
-            <option value="all">All levels</option>
-            {[...new Set(decorated.map((row) => row.level ?? "Unassigned"))].sort().map((level) => <option key={level} value={level}>{level}</option>)}
-          </select>
-        </label>
+            <label className="text-xs font-semibold text-muted">Filter level
+              <select className={inputClass + " mt-1 block"} value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)}>
+                <option value="all">All levels</option>
+                {[...new Set(decorated.map((row) => row.level ?? "Unassigned"))].sort().map((level) => <option key={level} value={level}>{level}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-muted">Learner focus
+              <select className={inputClass + " mt-1 block"} value={learnerFocus} onChange={(event) => setLearnerFocus(event.target.value as typeof learnerFocus)}><option value="all">All learners</option><option value="at-risk">At risk · below 50</option><option value="high-achievers">High achievers · 80+</option><option value="unscored">No recorded marks</option></select>
+            </label>
         <label className="text-xs font-semibold text-muted">Sort learners
           <select className={inputClass + " mt-1 block"} value={rankSort} onChange={(event) => setRankSort(event.target.value as typeof rankSort)}>
             <option value="performance">Best to lowest</option><option value="name">Name A–Z</option><option value="roll">Roll number</option>
           </select>
         </label>
         <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" checked={showAdmission} onChange={(event) => setShowAdmission(event.target.checked)} />Show admission numbers</label>
-        <button type="button" className={btnGhost} onClick={() => { setLearnerSearch(""); setLevelFilter("all"); setRankSort("performance"); setShowAdmission(true); }}>Reset filters</button>
+        <label className="text-xs font-semibold text-muted">Table density
+          <select className={inputClass + " mt-1 block"} value={tableDensity} onChange={(event) => setTableDensity(event.target.value as typeof tableDensity)}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select>
+        </label>
+        <button type="button" className={btnGhost} onClick={() => { setLearnerSearch(""); setLevelFilter("all"); setLearnerFocus("all"); setRankSort("performance"); setShowAdmission(true); setTableDensity("comfortable"); }}>Reset filters</button>
         <p className="w-full text-xs text-muted">Showing {ranked.length} of {rankedAll.length} learners. Merit positions remain based on performance, including shared positions for tied scores.</p>
       </section>
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -651,7 +710,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
       </section>
       <div data-testid="analysis-merit-list" data-learner-count={ranked.length} data-total-learner-count={rankedAll.length} className="overflow-x-auto rounded-md border border-line bg-card">
         <table className="w-full min-w-[48rem] text-left text-sm">
-          <thead className="bg-paper text-xs uppercase tracking-wide text-muted">
+          <thead className="sticky top-0 z-10 bg-paper text-xs uppercase tracking-wide text-muted">
             <tr>
               <th className="px-2 py-2">Pos</th><th className="px-2 py-2">No.</th>{showAdmission && <th className="px-2 py-2">Admission No.</th>}<th className="px-2 py-2">Learner</th><th className="px-2 py-2">Stream</th>
               {subjects.map((subject) => <th key={subject.id} className="px-2 py-2">{subject.shortName}<span className="block text-[9px] font-normal normal-case">mark · subject pos</span></th>)}
@@ -663,21 +722,21 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
               const score = valueOf(row);
               return (
                 <tr data-testid="analysis-learner" key={row.learner.id} className="border-t border-line">
-                  <td className="px-2 py-1.5 font-semibold">{rankOf(row)}</td>
-                  <td className="px-2 py-1.5">{row.learner.roll}</td>
-                  {showAdmission && <td className="px-2 py-1.5 font-medium">{row.learner.admissionNumber || "—"}</td>}
-                  <td className="px-2 py-1.5">{row.learner.fullName}</td>
-                  <td className="px-2 py-1.5">{ws.streams.find((stream) => stream.id === row.learner.streamId)?.name}</td>
+                  <td className={`${tableDensity === "compact" ? "px-2 py-1" : "px-2 py-1.5"} font-semibold`} style={{ color: colors.positions }}>{rankOf(row)}</td>
+                  <td className={tableDensity === "compact" ? "px-2 py-1" : "px-2 py-1.5"}>{row.learner.roll}</td>
+                  {showAdmission && <td className={`${tableDensity === "compact" ? "px-2 py-1" : "px-2 py-1.5"} font-medium`}>{row.learner.admissionNumber || "—"}</td>}
+                  <td className={tableDensity === "compact" ? "px-2 py-1" : "px-2 py-1.5"}>{row.learner.fullName}</td>
+                  <td className={tableDensity === "compact" ? "px-2 py-1" : "px-2 py-1.5"}>{ws.streams.find((stream) => stream.id === row.learner.streamId)?.name}</td>
                   {subjects.map((subject) => {
                     const cell = row.cells.find((item) => item.subjectId === subject.id);
                     const cellScore = mode === "avg" ? cell?.avg : cell?.byExam[mode];
                     const gradeRow = gradeDecorated.find((candidate) => candidate.learner.id === row.learner.id);
                     const subjectPosition = gradeRow?.subjectRanks?.[subject.id];
-                    return <td key={subject.id} className="px-2 py-1.5"><span>{cellScore == null ? "—" : mode === "avg" ? cellScore.toFixed(0) : cellScore}</span><span className="block text-[10px] text-muted">{subjectPosition?.position == null ? "—" : `${subjectPosition.position}/${subjectPosition.outOf}`}</span></td>;
+                    return <td key={subject.id} className={tableDensity === "compact" ? "px-2 py-1" : "px-2 py-1.5"} style={cellScore == null ? undefined : { backgroundColor: `color-mix(in srgb, ${colors.marks} 7%, white)` }}><span>{cellScore == null ? "—" : <SemanticScore value={`${mode === "avg" ? cellScore.toFixed(0) : cellScore} · ${cell?.level ?? "—"} · ${cell?.points ?? "—"}p`} profile={analysisProfile} knownCodes={levelCodes} />}</span><span className="block text-[10px]" style={{ color: colors.positions }}>{subjectPosition?.position == null ? "—" : `${subjectPosition.position}/${subjectPosition.outOf}`}</span></td>;
                   })}
-                  <td className="px-2 py-1.5 font-semibold">{fmt(totalOf(row))}</td><td className="px-2 py-1.5 font-semibold">{fmt(score)}</td>
-                  <td className="px-2 py-1.5">{score == null || classMean == null ? "—" : (score - classMean).toFixed(1)}</td>
-                  <td className="px-2 py-1.5">{row.level ?? "—"}</td>
+                  <td className={`${tableDensity === "compact" ? "px-2 py-1" : "px-2 py-1.5"} font-semibold`} style={{ color: colors.totalMarks }}>{fmt(totalOf(row))}</td><td className={`${tableDensity === "compact" ? "px-2 py-1" : "px-2 py-1.5"} font-semibold`} style={{ color: colors.marks }}>{fmt(score)}</td>
+                  <td className={tableDensity === "compact" ? "px-2 py-1" : "px-2 py-1.5"} style={{ color: colors.positions }}>{score == null || classMean == null ? "—" : (score - classMean).toFixed(1)}</td>
+                  <td className={tableDensity === "compact" ? "px-2 py-1" : "px-2 py-1.5"} style={{ color: reportLevelColor(row.level ?? "", analysisProfile, levelCodes), backgroundColor: `color-mix(in srgb, ${colors.levels} 7%, white)` }}>{row.level ?? "—"}</td>
                 </tr>
               );
             })}
@@ -700,6 +759,10 @@ function Info({ label, value, hint }: { label: string; value: string; hint?: str
       {hint ? <p className="text-xs text-muted">{hint}</p> : null}
     </article>
   );
+}
+
+function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return <label className="block text-sm font-semibold text-navy">{label}<span className="mt-1 flex items-center gap-2"><input aria-label={`${label} colour`} className="h-10 w-14 cursor-pointer rounded border border-line bg-white p-1" type="color" value={value} onChange={(event) => onChange(event.target.value)} /><code className="text-xs font-normal text-muted">{value}</code></span></label>;
 }
 
 function SemanticScore({ value, profile, knownCodes = [] }: { value: string; profile: { reportLevelColors?: Record<string, string>; reportMarksColor?: string; reportPointsColor?: string; reportLevelsColor?: string }; knownCodes?: string[] }) {
