@@ -299,5 +299,7 @@ export function writeXlsxFromMatrix(
     "xl/styles.xml": strToU8(styles),
     ...(hasLogo ? { "xl/worksheets/_rels/sheet1.xml.rels": strToU8(worksheetRels), "xl/drawings/drawing1.xml": strToU8(drawing), "xl/drawings/_rels/drawing1.xml.rels": strToU8(drawingRels), "xl/media/image1.png": logoBytes! } : {}),
   };
-  return zipSync(files, { level: 6 });
+  // XLSX is already a structured ZIP package; level 1 keeps files compact while
+  // avoiding the noticeable CPU cost of maximum compression on larger exports.
+  return zipSync(files, { level: 1 });
 }

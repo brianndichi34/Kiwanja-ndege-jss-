@@ -587,7 +587,8 @@ export async function downloadMarklist(options: {
 }) {
   const { jsPDF } = await import("jspdf");
   const orientation = options.orientation ?? (options.subjectOnly ? "portrait" : "landscape");
-  const doc = new jsPDF({ orientation, unit: "mm", format: "a4" });
+  const doc = new jsPDF({ orientation, unit: "mm", format: "a4", compress: true, putOnlyUsedFonts: true });
+  const compactLogo = await compactReportLogo(options.logo);
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const headY = 32;
@@ -612,8 +613,8 @@ export async function downloadMarklist(options: {
     doc.rect(0, 0, pageW, 27, "F");
     doc.setDrawColor(154, 116, 48);
     doc.rect(4, 2, pageW - 8, 23);
-    paintLogo(doc, options.logo, 6, 3, 16, 16);
-    paintLogo(doc, options.logo, pageW - 22, 3, 16, 16);
+    paintLogo(doc, compactLogo, 6, 3, 16, 16);
+    paintLogo(doc, compactLogo, pageW - 22, 3, 16, 16);
     doc.setTextColor(14, 42, 74);
     doc.setFont("times", "bold");
     doc.setFontSize(12);
@@ -732,7 +733,8 @@ export async function downloadMeritListPdf(options: {
   levelHeader?: string;
 }) {
   const { jsPDF } = await import("jspdf");
-  const doc = new jsPDF({ orientation: options.orientation ?? "landscape", unit: "mm", format: "a4" });
+  const doc = new jsPDF({ orientation: options.orientation ?? "landscape", unit: "mm", format: "a4", compress: true, putOnlyUsedFonts: true });
+  const compactLogo = await compactReportLogo(options.logo);
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const reportColors = reportCardColors(options.profile);
@@ -744,8 +746,8 @@ export async function downloadMeritListPdf(options: {
     doc.rect(0, 0, pageW, 30, "F");
     doc.setDrawColor(154, 116, 48);
     doc.rect(4, 2, pageW - 8, 26);
-    paintLogo(doc, options.logo, 6, 3, 18, 18);
-    paintLogo(doc, options.logo, pageW - 24, 3, 18, 18);
+    paintLogo(doc, compactLogo, 6, 3, 18, 18);
+    paintLogo(doc, compactLogo, pageW - 24, 3, 18, 18);
     doc.setTextColor(14, 42, 74);
     doc.setFont("times", "bold");
     doc.setFontSize(12);
@@ -958,7 +960,8 @@ export async function downloadSubjectLevelMeritListPdf(options: {
   analytics?: MeritPdfAnalytics | null;
 }) {
   const { jsPDF } = await import("jspdf");
-  const doc = new jsPDF({ orientation: options.orientation ?? "landscape", unit: "mm", format: "a4" });
+  const doc = new jsPDF({ orientation: options.orientation ?? "landscape", unit: "mm", format: "a4", compress: true, putOnlyUsedFonts: true });
+  const compactLogo = await compactReportLogo(options.logo);
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const reportColors = reportCardColors(options.profile);
@@ -975,8 +978,8 @@ export async function downloadSubjectLevelMeritListPdf(options: {
     doc.rect(0, 0, pageW, 30, "F");
     doc.setDrawColor(154, 116, 48);
     doc.rect(4, 2, pageW - 8, 26);
-    paintLogo(doc, options.logo, 6, 3, 18, 18);
-    paintLogo(doc, options.logo, pageW - 24, 3, 18, 18);
+    paintLogo(doc, compactLogo, 6, 3, 18, 18);
+    paintLogo(doc, compactLogo, pageW - 24, 3, 18, 18);
     doc.setTextColor(14, 42, 74);
     doc.setFont("times", "bold");
     doc.setFontSize(12);
