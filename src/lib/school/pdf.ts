@@ -94,29 +94,37 @@ export async function downloadReportPdf(fileName: string, pages: DrawInput[], or
  * unavailable (for example in a non-browser test environment).
  */
 async function compactReportLogo(source: string) {
+  const cached = compactLogoCache.get(source);
+  if (cached) return cached;
   if (!source || source.length < 120000 || typeof Image === "undefined" || typeof document === "undefined") return source;
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const value = new Image();
-      value.onload = () => resolve(value);
-      value.onerror = reject;
-      value.src = source;
-    });
-    const scale = Math.min(1, 700 / Math.max(image.naturalWidth || image.width, image.naturalHeight || image.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round((image.naturalWidth || image.width) * scale));
-    canvas.height = Math.max(1, Math.round((image.naturalHeight || image.height) * scale));
-    const context = canvas.getContext("2d");
-    if (!context) return source;
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const compact = canvas.toDataURL("image/jpeg", 0.9);
-    return compact.length < source.length ? compact : source;
-  } catch {
-    return source;
-  }
+  const result = (async () => {
+    try {
+      const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const value = new Image();
+        value.onload = () => resolve(value);
+        value.onerror = reject;
+        value.src = source;
+      });
+      const scale = Math.min(1, 700 / Math.max(image.naturalWidth || image.width, image.naturalHeight || image.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round((image.naturalWidth || image.width) * scale));
+      canvas.height = Math.max(1, Math.round((image.naturalHeight || image.height) * scale));
+      const context = canvas.getContext("2d");
+      if (!context) return source;
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const compact = canvas.toDataURL("image/jpeg", 0.9);
+      return compact.length < source.length ? compact : source;
+    } catch {
+      return source;
+    }
+  })();
+  compactLogoCache.set(source, result);
+  return result;
 }
+
+const compactLogoCache = new Map<string, Promise<string>>();
 
 function paintLogo(doc: import("jspdf").jsPDF, logo: string, x: number, y: number, w: number, h: number) {
   if (!logo) return;
@@ -655,9 +663,15 @@ export async function downloadMarklist(options: {
 }
 
 export async function qrFor(text: string) {
+  const cached = qrCache.get(text);
+  if (cached) return cached;
   const QR = (await import("qrcode")).default;
-  return QR.toDataURL(text, { margin: 0, width: 128, color: { dark: "#0e2a4a", light: "#ffffff" } });
+  const result = QR.toDataURL(text, { margin: 0, width: 128, color: { dark: "#0e2a4a", light: "#ffffff" } });
+  qrCache.set(text, result);
+  return result;
 }
+
+const qrCache = new Map<string, Promise<string>>();
 
 export type MeritPdfAnalytics = {
   summary: Array<{ label: string; value: string }>;
