@@ -106,8 +106,8 @@ export function StudentsProgressView({ ws: sourceWs, flash }: Gate) {
       let y = 40;
       let page = 1;
       const drawHeader = () => {
-        paintPdfLogo(doc, logo, margin, 4, 30, 22.5);
-        paintPdfLogo(doc, logo, pageWidth - margin - 30, 4, 30, 22.5);
+        paintPdfLogo(doc, logo, margin, 5, 18, 13.5);
+        paintPdfLogo(doc, logo, pageWidth - margin - 18, 5, 18, 13.5);
         doc.setTextColor(14, 42, 74);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(14);

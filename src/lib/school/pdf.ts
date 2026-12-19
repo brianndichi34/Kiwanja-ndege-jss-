@@ -613,8 +613,8 @@ export async function downloadMarklist(options: {
     doc.rect(0, 0, pageW, 27, "F");
     doc.setDrawColor(154, 116, 48);
     doc.rect(4, 2, pageW - 8, 23);
-    paintLogo(doc, compactLogo, 6, 3, 16, 16);
-    paintLogo(doc, compactLogo, pageW - 22, 3, 16, 16);
+    paintLogo(doc, compactLogo, 6, 4, 11, 11);
+    paintLogo(doc, compactLogo, pageW - 17, 4, 11, 11);
     doc.setTextColor(14, 42, 74);
     doc.setFont("times", "bold");
     doc.setFontSize(12);
@@ -746,8 +746,8 @@ export async function downloadMeritListPdf(options: {
     doc.rect(0, 0, pageW, 30, "F");
     doc.setDrawColor(154, 116, 48);
     doc.rect(4, 2, pageW - 8, 26);
-    paintLogo(doc, compactLogo, 6, 3, 18, 18);
-    paintLogo(doc, compactLogo, pageW - 24, 3, 18, 18);
+    paintLogo(doc, compactLogo, 6, 4, 12, 12);
+    paintLogo(doc, compactLogo, pageW - 18, 4, 12, 12);
     doc.setTextColor(14, 42, 74);
     doc.setFont("times", "bold");
     doc.setFontSize(12);
@@ -978,8 +978,8 @@ export async function downloadSubjectLevelMeritListPdf(options: {
     doc.rect(0, 0, pageW, 30, "F");
     doc.setDrawColor(154, 116, 48);
     doc.rect(4, 2, pageW - 8, 26);
-    paintLogo(doc, compactLogo, 6, 3, 18, 18);
-    paintLogo(doc, compactLogo, pageW - 24, 3, 18, 18);
+    paintLogo(doc, compactLogo, 6, 4, 12, 12);
+    paintLogo(doc, compactLogo, pageW - 18, 4, 12, 12);
     doc.setTextColor(14, 42, 74);
     doc.setFont("times", "bold");
     doc.setFontSize(12);
