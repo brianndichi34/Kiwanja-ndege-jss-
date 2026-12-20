@@ -138,6 +138,8 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
   const meritTitle = `CLASS ANALYSIS / MERIT LIST — ${grade?.name ?? "Class"}${streamId ? ` · ${ws.streams.find((item) => item.id === streamId)?.name ?? ""}` : " · All streams"}`;
   const meritPeriod = `${ws.terms.find((item) => item.id === period.termId)?.name ?? ws.profile.termName} · ${ws.years.find((item) => item.id === period.yearId)?.name ?? ws.profile.academicYear}`;
   const [pdfWithAnalytics, setPdfWithAnalytics] = useState(true);
+  const [includeGradeAnalysisInPdf, setIncludeGradeAnalysisInPdf] = useState(() => readGradeAnalysisPdfSetting());
+  const [gradeAnalysisPdfSettingSaved, setGradeAnalysisPdfSettingSaved] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
 
   const exportRows = (exportSettings.includeUnmarked ? rankedAll : rankedAll.filter((row) => valueOf(row) != null));
@@ -151,12 +153,25 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
     } catch { return { ...DEFAULT_ANALYSIS_EXPORT_SETTINGS }; }
   }
 
+  function readGradeAnalysisPdfSetting() {
+    try { return window.localStorage.getItem("kiwanja-analysis-include-grade-analysis-pdf-v1") === "true"; }
+    catch { return false; }
+  }
+
   function applyAndSaveExportSettings() {
     setExportSettings(exportSettingsDraft);
     setExportSettingsSaved(true);
     try { window.localStorage.setItem(ANALYSIS_EXPORT_SETTINGS_KEY, JSON.stringify(exportSettingsDraft)); } catch { setExportSettingsSaved(false); }
     setExportTab("preview");
     flash("Analysis download settings applied and saved for this browser.");
+  }
+
+  function saveGradeAnalysisPdfSetting() {
+    try {
+      window.localStorage.setItem("kiwanja-analysis-include-grade-analysis-pdf-v1", String(includeGradeAnalysisInPdf));
+      setGradeAnalysisPdfSettingSaved(true);
+      flash("Grade analysis PDF setting saved for this browser.");
+    } catch { setGradeAnalysisPdfSettingSaved(false); flash("Unable to save the grade analysis PDF setting.", true); }
   }
 
   async function downloadSelectedAnalysis() {
@@ -317,6 +332,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
     return { subject, rows: high == null ? [] : candidates.filter((item) => item.score === high).map((item) => item.row), score: high, position: high == null ? null : subjectPosition.get(subject.id) ?? null, outOf: subjectDetailsRanked.length };
   });
   const names = (rows: Decorated[]) => rows.map((row) => row.learner.fullName).join(", ") || "—";
+  const gradeAnalysisPdfRows = gradeWiseRows.map((row) => ({ label: `${row.name} position`, value: row.mean == null ? "—" : `${row.position} of ${row.outOf}`, detail: `${row.learnerCount} learners · mean ${fmt(row.mean)} · pass rate ${row.passRate == null ? "—" : `${row.passRate}%`}` }));
 
   async function downloadPdf() {
     setPdfBusy(true);
@@ -345,7 +361,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
           level: row.level ?? "—",
         })),
         streamSummary: streamCompare.map((item) => ({ name: item.name, meanLabel: item.meanLabel, learnerCount: item.learnerCount, topLearner: item.topLearner })),
-        analytics: exportSettings.includeAnalytics
+        analytics: pdfWithAnalytics || exportSettings.includeAnalytics || includeGradeAnalysisInPdf
           ? {
               summary: [
                 { label: "Class mean", value: fmt(classMean) },
@@ -359,6 +375,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
                 { label: "Best student overall", value: names(bestOverall) },
                 { label: "Top stream", value: bestStream?.name ?? "—" },
                 { label: "Girls / boys", value: `${fmt(girls)} / ${fmt(boys)}` },
+                ...(includeGradeAnalysisInPdf ? gradeAnalysisPdfRows.map(({ label, value }) => ({ label, value })) : []),
               ],
               subjectMeans: subjectChart,
               streamMeans: streamCompare,
@@ -383,6 +400,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
                 { label: "Best student overall", value: names(bestOverall), detail: "Tied leaders are all included" },
                 ...bestBySubject.map((item) => ({ label: `Best ${item.subject.name}`, value: names(item.rows), detail: item.score == null ? "No recorded subject scores" : `Score ${fmt(item.score)}; all ties included` })),
                 { label: "Class average", value: fmt(classMean), detail: `${ranked.length} learners in current filter` },
+                ...(includeGradeAnalysisInPdf ? gradeAnalysisPdfRows : []),
               ],
               trend,
               review: atRisk.slice(0, 12).map((row) => `${row.learner.fullName} (${fmt(row.avgMean)})`).join(" · "),
@@ -427,7 +445,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
         streamSummary: pointsStreamCompare,
         meanHeader: "TOTAL POINTS",
         levelHeader: "LEVEL / PTS",
-        analytics: exportSettings.includeAnalytics ? {
+        analytics: pdfWithAnalytics || exportSettings.includeAnalytics || includeGradeAnalysisInPdf ? {
           summary: [
             { label: "Average total points", value: classPointsMean == null ? "—" : fmt(classPointsMean, 0) },
             { label: "Top learner", value: names(pointsRanked.length ? [pointsRanked[0]] : []) },
@@ -435,6 +453,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
             { label: "Learners ranked", value: String(pointsRanked.length) },
             { label: "Top stream", value: [...pointsStreamCompare].sort((a, b) => b.mean - a.mean)[0]?.name ?? "—" },
             { label: "Score graph", value: "Included" },
+            ...(includeGradeAnalysisInPdf ? gradeAnalysisPdfRows.map(({ label, value }) => ({ label, value })) : []),
           ],
           subjectMeans: subjectChart,
           streamMeans: pointsStreamCompare,
@@ -448,6 +467,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
             { label: "Marks coverage", value: `${coverage}%`, detail: `${enteredMarks} of ${possibleMarks} expected score cells entered` },
             { label: "Strongest subject", value: strongestSubject?.name ?? "—", detail: strongestSubject ? `Score mean ${fmt(strongestSubject.mean)}` : "No scores yet" },
             { label: "Top stream", value: [...pointsStreamCompare].sort((a, b) => b.mean - a.mean)[0]?.name ?? "—", detail: "Stream with the highest average total points" },
+            ...(includeGradeAnalysisInPdf ? gradeAnalysisPdfRows : []),
           ],
           trend,
           review: pointsRanked.filter((row) => row.totalPoints == null).slice(0, 12).map((row) => `${row.learner.fullName} (no points)`).join(" · "),
@@ -503,7 +523,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
         title: `SUBJECT LEVEL MERIT LIST — ${grade.name}${streamId ? ` · ${ws.streams.find((item) => item.id === streamId)?.name ?? ""}` : " · All streams"}`,
         periodLabel: `${meritPeriod} · Overall merit ranked, subject levels averaged across the active assessments`,
         orientation: exportSettings.orientation,
-        analytics: exportSettings.includeAnalytics ? {
+        analytics: pdfWithAnalytics || exportSettings.includeAnalytics || includeGradeAnalysisInPdf ? {
           summary: [
             { label: "Class mean", value: fmt(classMean) },
             { label: "Top learner", value: names(bestOverall) },
@@ -511,6 +531,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
             { label: "Girls / boys", value: `${fmt(girls)} / ${fmt(boys)}` },
             { label: "Pass rate", value: passRate == null ? "—" : `${passRate}%` },
             { label: "Marks coverage", value: `${coverage}%` },
+            ...(includeGradeAnalysisInPdf ? gradeAnalysisPdfRows.map(({ label, value }) => ({ label, value })) : []),
           ],
           subjectMeans: subjectChart,
           streamMeans: streamCompare,
@@ -523,6 +544,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
             { label: "Median learner score", value: fmt(medianScore), detail: "Middle score after ordering learner averages" },
             { label: "Below class mean", value: String(learnersBelowClassMean), detail: "Learners below the selected class mean" },
             ...bestBySubject.map((item) => ({ label: `Best ${item.subject.name}`, value: names(item.rows), detail: item.score == null ? "No recorded subject scores" : `Score ${fmt(item.score)}` })),
+            ...(includeGradeAnalysisInPdf ? gradeAnalysisPdfRows : []),
           ],
           trend,
           review: atRisk.slice(0, 12).map((row) => `${row.learner.fullName} (${fmt(row.avgMean)})`).join(" · "),
@@ -569,6 +591,7 @@ export function AnalysisView({ ws, flash, refresh: refreshWorkspace }: Gate) {
         </div>
         <div className="flex flex-wrap items-center gap-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={pdfWithAnalytics} onChange={(event) => setPdfWithAnalytics(event.target.checked)} />Include graphs and advanced analytics in PDF</label>{canDownload ? <><button className={btnGhost} type="button" onClick={download}>Download merit list (CSV)</button><button className={btnGhost} type="button" onClick={downloadGradeAnalysis}>Download grade analysis (CSV)</button><button className={btnGhost} type="button" onClick={downloadGradeAnalysisExcel}>Download grade analysis (Excel)</button><button className={btnGhost} type="button" onClick={() => void downloadExcel()}>Download merit list (Excel)</button><button className={btnGhost} type="button" disabled={pdfBusy} onClick={downloadPdf}>{pdfBusy ? "Preparing PDF…" : "Download merit list (PDF)"}</button><button className={btnGhost} type="button" disabled={pdfBusy || !ranked.length} onClick={downloadPointsPdf}>{pdfBusy ? "Preparing PDF…" : "Download points merit list (PDF)"}</button><button className={btnGhost} type="button" disabled={pdfBusy || !ranked.length} onClick={downloadSubjectLevelsPdf}>{pdfBusy ? "Preparing PDF…" : "Download subject levels (landscape PDF)"}</button></> : null}<button className={btnGhost} type="button" onClick={() => { flash("Print dialog opened for the class analysis."); window.print(); }}>Print analysis</button></div>
       </header>
+      {canDownload ? <div className="no-print -mt-3 flex flex-wrap items-center gap-2 rounded-md border border-cyan-200 bg-cyan-50 px-3 py-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={includeGradeAnalysisInPdf} onChange={(event) => { setIncludeGradeAnalysisInPdf(event.target.checked); setGradeAnalysisPdfSettingSaved(false); }} />Include grade analysis in downloads</label><button className={btnGhost} type="button" onClick={saveGradeAnalysisPdfSetting}>Save grade analysis setting</button>{gradeAnalysisPdfSettingSaved ? <span role="status" className="text-xs text-good">Saved.</span> : null}</div> : null}
       {canDownload ? <section className="no-print rounded-md border border-line bg-card p-4 space-y-4">
         <div><h2 className="font-serif text-xl text-navy">Analysis downloads</h2><p className="text-sm text-muted">Choose a report, save your settings, then preview the learner rows and analytics before downloading.</p></div>
         <div role="tablist" aria-label="Analysis download setup" className="flex flex-wrap gap-2 border-b border-line">
