@@ -72,7 +72,8 @@ export function StaffMusicDock({ url, options: rawOptions }: { url: string; opti
     }).catch((reason) => {
       if (!cancelled) setAutoError(reason instanceof Error ? reason.message : "Automatic music search could not be completed.");
     }).finally(() => { if (!cancelled) setAutoLoading(false); });
-    return () => { cancelled = true; };
+    const timer = window.setInterval(() => { searchAutomaticMusic({ data: { genre: saved.genre } }).then((results: MusicCatalogResult[]) => { if (!cancelled && results.length) setAutoTracks(results.map((track) => ({ title: `${track.title}${track.artist ? ` — ${track.artist}` : ""}`, genre: saved.genre, url: track.playbackUrl, credit: track.credit, sourcePageUrl: track.sourcePageUrl, licenseName: track.licenseName, licenseUrl: track.licenseUrl }))); }).catch(() => {}); }, 30 * 60 * 1000);
+    return () => { cancelled = true; window.clearInterval(timer); };
   }, [saved.autoSearch, saved.genre]);
 
   useEffect(() => {
@@ -357,7 +358,7 @@ export function StaffMusicDock({ url, options: rawOptions }: { url: string; opti
           {!radioMode && current?.fallbackUrl ? <button className="mt-1 rounded-full border border-line px-3 py-1.5 text-xs font-semibold" type="button" onClick={() => { clearRetryTimer(); setError(false); setRetry(0); setSourceAttempt(sourceAttempt === 0 ? 1 : 0); }}>{sourceAttempt === 0 ? "Try backup source" : "Return to primary source"}</button> : null}
           {error ? <p role="status" className="mt-1 text-xs text-bad">This source could not play. Check the stream URL, browser codec support, or provider availability. The player stayed in the portal.</p> : null}
           {retryPending ? <p role="status" className="mt-1 text-xs text-muted">Retrying this source…</p> : null}
-          {saved.autoSearch && autoLoading ? <p role="status" className="mt-1 text-xs text-muted">Loading public {saved.genre === "Mixed" ? "music" : saved.genre.toLowerCase()} from the online library…</p> : null}
+          {saved.autoSearch && autoLoading ? <p role="status" className="mt-1 text-xs text-muted">Updating {saved.genre} music from YouTube/TikTok trending…</p> : null}
           {saved.autoSearch && autoError ? <p role="status" className="mt-1 text-xs text-bad">{autoError}</p> : null}
         </div>
         {hasMultipleTracks && !radioMode ? <div className="flex flex-wrap items-center gap-1">
