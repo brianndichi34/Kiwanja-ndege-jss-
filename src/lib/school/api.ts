@@ -16,6 +16,7 @@ import { normalizeYouTubeSearchResults, youtubeSearchUrl } from "@/lib/school/mu
 import { KENYA_TOP_SONGS_URL, normalizeAppleKenyaChart } from "@/lib/school/music-catalogs/apple";
 import { applyYouTubeVideoStatistics, buildCriteriaTrendingChart, extractTikTokTrendSignals, normalizeYouTubeTrendingResults, TIKTOK_TRENDING_DISCOVERY_URLS, TRENDING_QUERIES, youtubeTrendingSearchUrl, youtubeVideoStatsUrl } from "@/lib/school/music-catalogs/trending";
 import { catholicSearchUrl, extractTikTokCatholicSignal, extractTikTokCatholicSongQueries, isCatholicMusicEntry, normalizeCatholicSearchResults, prioritizeCatholicResults, TIKTOK_CATHOLIC_DISCOVERY_URL, type TikTokCatholicSignal } from "@/lib/school/music-catalogs/catholic";
+import { musicUpdateMode, musicUpdateQueries } from "@/lib/school/music-catalogs/music-update";
 import type { MusicCatalogProvider, MusicCatalogResult } from "@/lib/school/music-catalogs/types";
 import { canActorAccess, normalizeRoleAccess, type RoleAccessPolicy } from "@/lib/school/role-access";
 import { DEFAULT_ADMISSION_NUMBER_SETTINGS, normalizeAdmissionNumberSettings, validateAdmissionNumberSettings, type AdmissionNumberSettings } from "@/lib/school/admission-number";
@@ -3048,7 +3049,31 @@ export const searchAutomaticMusic = createServerFn({ method: "GET" })
   .validator((input: { genre?: string }) => input)
   .handler(async ({ data }): Promise<MusicCatalogResult[]> => {
     await requireMusicAccess();
-    const genre = typeof data.genre === "string" ? data.genre.trim().slice(0, 60) : "Mixed";
+    const genre = typeof data.genre === "string" && data.genre.trim() ? data.genre.trim().slice(0, 60) : "Mixed";
+    const mode = musicUpdateMode(genre);
+    const youtubeApiKey = process.env.YOUTUBE_API_KEY?.trim();
+    if (youtubeApiKey && mode !== "mixed") {
+      const queries = musicUpdateQueries(genre);
+      const payloads = await Promise.all(queries.map(async (query) => { try { const r = await fetch(youtubeTrendingSearchUrl(query, youtubeApiKey), { signal: AbortSignal.timeout(8_000) }); return r.ok ? { query, payload: await r.json() } : null; } catch { return null; } }));
+      const entries = payloads.flatMap((item) => item ? normalizeYouTubeTrendingResults(item.payload, item.query) : []);
+      const ids = [...new Set(entries.map((e) => new URL(e.youtubeUrl).searchParams.get("v")).filter((id): id is string => Boolean(id)))];
+      let stats: unknown = null;
+      if (ids.length) { try { const r = await fetch(youtubeVideoStatsUrl(ids, youtubeApiKey), { signal: AbortSignal.timeout(8_000) }); if (r.ok) stats = await r.json(); } catch {} }
+      const tiktokUrls = mode === "catholic" ? [TIKTOK_CATHOLIC_DISCOVERY_URL] : TIKTOK_TRENDING_DISCOVERY_URLS;
+      const signals = (await Promise.all(tiktokUrls.map(async (u) => { try { const r = await fetch(u, { headers: { accept: "text/html" }, signal: AbortSignal.timeout(8_000) }); return r.ok ? extractTikTokTrendSignals(await r.text(), u) : []; } catch { return []; } }))).flat();
+      const ranked = applyYouTubeVideoStatistics(entries, stats)
+        .filter((e) => mode !== "catholic" || isCatholicMusicEntry({ artistName: e.artist, collectionName: e.title }))
+        .map((e) => { const tik = signals.find((x) => x.title.toLowerCase().includes(e.title.toLowerCase().slice(0, 24))); const score = Math.log10(e.viewCount + 1) * 140 + Math.log10(e.likeCount + 1) * 90 + (tik ? Math.log10(tik.playCount + 1) * 160 : 0); return { e, tik, score }; })
+        .sort((a, b) => b.score - a.score);
+      const seen = new Set<string>(); const tracks: MusicCatalogResult[] = [];
+      for (const { e, tik, score } of ranked) { if (seen.has(e.youtubeUrl)) continue; seen.add(e.youtubeUrl); tracks.push({ provider: "YouTube", id: new URL(e.youtubeUrl).searchParams.get("v") || e.youtubeUrl, title: e.title, artist: e.artist, genre, playbackUrl: e.youtubeUrl, artworkUrl: e.artworkUrl, sourcePageUrl: e.youtubeUrl, credit: `${e.artist} · ${genre} update · YouTube${tik ? "/TikTok" : ""} trending`, licenseName: "YouTube link", licenseUrl: e.youtubeUrl, rank: tracks.length + 1, trendScore: score, trendSignals: [`YouTube views ${e.viewCount.toLocaleString()}`, `YouTube likes ${e.likeCount.toLocaleString()}`, ...(tik ? [`TikTok plays ${tik.playCount.toLocaleString()}`] : []), `selected: ${genre}`] }); if (tracks.length >= 30) break; }
+      if (tracks.length) return mode === "catholic" ? prioritizeCatholicResults(tracks, 30) : tracks;
+    }
+    if (mode === "catholic") {
+      const payloads = await Promise.all(musicUpdateQueries(genre).map(async (q) => { try { const r = await fetch(catholicSearchUrl(q, "ke"), { signal: AbortSignal.timeout(8_000) }); return r.ok ? await r.json() : null; } catch { return null; } }));
+      const tracks = prioritizeCatholicResults(normalizeCatholicSearchResults(payloads, 100), 30).map((t) => ({ ...t, genre, playbackUrl: t.previewUrl || t.playbackUrl, credit: `${t.artist} · Catholic update (Apple fallback; add YOUTUBE_API_KEY for YouTube/TikTok ranking)` }));
+      if (tracks.length) return tracks;
+    }
     const response = await fetch(genre && genre !== "Mixed" ? internetArchiveGenreSearchUrl(genre) : internetArchiveSearchUrl("music"), { signal: AbortSignal.timeout(8_000) });
     if (!response.ok) throw new Error(`Automatic music search failed (${response.status}).`);
     const results = normalizeInternetArchiveResults(await response.json());
