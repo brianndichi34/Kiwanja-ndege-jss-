@@ -15,6 +15,7 @@ import { Route as SetupRouteImport } from './routes/setup'
 import { Route as ApiAppIconRouteImport } from './routes/api/app-icon'
 import { Route as ApiAppManifestRouteImport } from './routes/api/app-manifest'
 import { Route as ApiCronBackupRouteImport } from './routes/api/cron-backup'
+import { Route as ApiCronHolidayWishesRouteImport } from './routes/api/cron-holiday-wishes'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiLinkLogoRouteImport } from './routes/api/link-logo'
 
@@ -48,6 +49,11 @@ const ApiCronBackupRoute = ApiCronBackupRouteImport.update({
   path: '/api/cron-backup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronHolidayWishesRoute = ApiCronHolidayWishesRouteImport.update({
+  id: '/api/cron-holiday-wishes',
+  path: '/api/cron-holiday-wishes',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
@@ -66,6 +72,7 @@ export interface FileRoutesByFullPath {
   '/api/app-icon': typeof ApiAppIconRoute
   '/api/app-manifest': typeof ApiAppManifestRoute
   '/api/cron-backup': typeof ApiCronBackupRoute
+  '/api/cron-holiday-wishes': typeof ApiCronHolidayWishesRoute
   '/api/health': typeof ApiHealthRoute
   '/api/link-logo': typeof ApiLinkLogoRoute
 }
@@ -76,6 +83,7 @@ export interface FileRoutesByTo {
   '/api/app-icon': typeof ApiAppIconRoute
   '/api/app-manifest': typeof ApiAppManifestRoute
   '/api/cron-backup': typeof ApiCronBackupRoute
+  '/api/cron-holiday-wishes': typeof ApiCronHolidayWishesRoute
   '/api/health': typeof ApiHealthRoute
   '/api/link-logo': typeof ApiLinkLogoRoute
 }
@@ -87,6 +95,7 @@ export interface FileRoutesById {
   '/api/app-icon': typeof ApiAppIconRoute
   '/api/app-manifest': typeof ApiAppManifestRoute
   '/api/cron-backup': typeof ApiCronBackupRoute
+  '/api/cron-holiday-wishes': typeof ApiCronHolidayWishesRoute
   '/api/health': typeof ApiHealthRoute
   '/api/link-logo': typeof ApiLinkLogoRoute
 }
@@ -99,6 +108,7 @@ export interface FileRouteTypes {
     | '/api/app-icon'
     | '/api/app-manifest'
     | '/api/cron-backup'
+    | '/api/cron-holiday-wishes'
     | '/api/health'
     | '/api/link-logo'
   fileRoutesByTo: FileRoutesByTo
@@ -109,6 +119,7 @@ export interface FileRouteTypes {
     | '/api/app-icon'
     | '/api/app-manifest'
     | '/api/cron-backup'
+    | '/api/cron-holiday-wishes'
     | '/api/health'
     | '/api/link-logo'
   id:
@@ -119,6 +130,7 @@ export interface FileRouteTypes {
     | '/api/app-icon'
     | '/api/app-manifest'
     | '/api/cron-backup'
+    | '/api/cron-holiday-wishes'
     | '/api/health'
     | '/api/link-logo'
   fileRoutesById: FileRoutesById
@@ -130,6 +142,7 @@ export interface RootRouteChildren {
   ApiAppIconRoute: typeof ApiAppIconRoute
   ApiAppManifestRoute: typeof ApiAppManifestRoute
   ApiCronBackupRoute: typeof ApiCronBackupRoute
+  ApiCronHolidayWishesRoute: typeof ApiCronHolidayWishesRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiLinkLogoRoute: typeof ApiLinkLogoRoute
 }
@@ -178,6 +191,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronBackupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron-holiday-wishes': {
+      id: '/api/cron-holiday-wishes'
+      path: '/api/cron-holiday-wishes'
+      fullPath: '/api/cron-holiday-wishes'
+      preLoaderRoute: typeof ApiCronHolidayWishesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/health': {
       id: '/api/health'
       path: '/api/health'
@@ -202,6 +222,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAppIconRoute: ApiAppIconRoute,
   ApiAppManifestRoute: ApiAppManifestRoute,
   ApiCronBackupRoute: ApiCronBackupRoute,
+  ApiCronHolidayWishesRoute: ApiCronHolidayWishesRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiLinkLogoRoute: ApiLinkLogoRoute,
 }
