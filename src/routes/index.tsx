@@ -1,12 +1,12 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { SchoolLogo } from "@/components/school/logo";
-import { PublicReport } from "@/components/school/public-report";
+const PublicReport = lazy(() => import("@/components/school/public-report").then((m) => ({ default: m.PublicReport })));
 import { btnClass, errText, inputClass } from "@/components/school/gate";
 import { changePassword, getWorkspace, getWelcomePage, login, loginAsParent, portalStatus } from "@/lib/school/api";
 import { applyDisplayPreferences, DEFAULT_DISPLAY_PREFERENCES, DISPLAY_PALETTES, readDisplayPreferences, saveDisplayPreferences, type LocalDisplayPreferences } from "@/lib/school/display";
 import { DEFAULT_WELCOME_DISPLAY, hexToRgba, normalizeWelcomeDisplay, type WelcomeDisplayOptions } from "@/lib/school/welcome-display";
-import { ParentRegistration } from "@/components/school/parent-registration";
+const ParentRegistration = lazy(() => import("@/components/school/parent-registration").then((m) => ({ default: m.ParentRegistration })));
 
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>) => {
@@ -18,7 +18,7 @@ export const Route = createFileRoute("/")({
 
 function GatePage() {
   const { c } = Route.useSearch();
-  if (c) return <PublicReport code={c} />;
+  if (c) return <Suspense fallback={<p className="p-6 text-sm text-muted">Loading report…</p>}><PublicReport code={c} /></Suspense>;
   return <LoginPage />;
 }
 
@@ -244,7 +244,7 @@ function LoginPage() {
               <button type="button" className="mt-3 w-full rounded-md border border-line bg-card px-4 py-3 text-sm font-semibold text-ink" onClick={showParentSignIn}>Sign in as PARENTS</button>
             </form>
           )}
-          {parentMode && !parentMustChangePassword ? parentHelp === "account" ? <ParentRegistration onDone={() => setParentHelp(null)} /> : parentHelp === "reset" ? <p className="mt-3 rounded-md border border-line bg-card px-3 py-3 text-xs leading-5 text-muted" role="note">For security, parent password resets are handled by the school office. Ask an administrator to reset your password, then sign in here with the new one.</p> : null : null}
+          {parentMode && !parentMustChangePassword ? parentHelp === "account" ? <Suspense fallback={<p className="mt-3 text-xs text-muted">Loading…</p>}><ParentRegistration onDone={() => setParentHelp(null)} /></Suspense> : parentHelp === "reset" ? <p className="mt-3 rounded-md border border-line bg-card px-3 py-3 text-xs leading-5 text-muted" role="note">For security, parent password resets are handled by the school office. Ask an administrator to reset your password, then sign in here with the new one.</p> : null : null}
           {status?.needsSetup ? (
             <p className="mt-6 text-sm text-muted">
               First time for the school office?{" "}

@@ -2,29 +2,39 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Bell, Menu, Palette, SlidersHorizontal, X } from "lucide-react";
 import { SchoolLogo } from "@/components/school/logo";
-import { AnalysisView } from "@/components/school/analysis-view";
-import { DashboardView } from "@/components/school/dashboard-view";
-import { LearnersView } from "@/components/school/learners-view";
-import { MailView } from "@/components/school/mail-view";
-import { MarklistsView } from "@/components/school/marklists-view";
-import { MarksView } from "@/components/school/marks-view";
-import { ReportsView } from "@/components/school/reports-view";
-import { ResultsView } from "@/components/school/results-view";
-import { SettingsView } from "@/components/school/settings-view";
-import { StaffView } from "@/components/school/staff-view";
-import { TimetableView } from "@/components/school/timetable-view";
-import { SchoolServicesView } from "@/components/school/school-services-view";
-import { ParentFeedbackView } from "@/components/school/parent-feedback-view";
-import { NotificationsView } from "@/components/school/notifications-view";
-import { StudentsProgressView } from "@/components/school/students-progress-view";
-import { StaffMusicDock } from "@/components/school/music-dock";
 import { getNotificationUnreadCount, getStaffMusic, getWelcomePage, getWorkspace, logout } from "@/lib/school/api";
 import { visibleViews, type Workspace } from "@/lib/school/model";
 import { parseMusicSetting, type MusicOptions } from "@/lib/school/music";
 import { canActorAccess } from "@/lib/school/role-access";
 import { applyDisplayPreferences, DEFAULT_DISPLAY_PREFERENCES, DISPLAY_PALETTES, readDisplayPreferences, saveDisplayPreferences, type LocalDisplayPreferences } from "@/lib/school/display";
 
+const AnalysisView = lazy(() => import("@/components/school/analysis-view").then((x) => ({ default: x.AnalysisView })));
+const DashboardView = lazy(() => import("@/components/school/dashboard-view").then((x) => ({ default: x.DashboardView })));
+const LearnersView = lazy(() => import("@/components/school/learners-view").then((x) => ({ default: x.LearnersView })));
+const MailView = lazy(() => import("@/components/school/mail-view").then((x) => ({ default: x.MailView })));
+const MarklistsView = lazy(() => import("@/components/school/marklists-view").then((x) => ({ default: x.MarklistsView })));
+const MarksView = lazy(() => import("@/components/school/marks-view").then((x) => ({ default: x.MarksView })));
+const ReportsView = lazy(() => import("@/components/school/reports-view").then((x) => ({ default: x.ReportsView })));
+const ResultsView = lazy(() => import("@/components/school/results-view").then((x) => ({ default: x.ResultsView })));
+const SettingsView = lazy(() => import("@/components/school/settings-view").then((x) => ({ default: x.SettingsView })));
+const StaffView = lazy(() => import("@/components/school/staff-view").then((x) => ({ default: x.StaffView })));
+const TimetableView = lazy(() => import("@/components/school/timetable-view").then((x) => ({ default: x.TimetableView })));
+const SchoolServicesView = lazy(() => import("@/components/school/school-services-view").then((x) => ({ default: x.SchoolServicesView })));
+const ParentFeedbackView = lazy(() => import("@/components/school/parent-feedback-view").then((x) => ({ default: x.ParentFeedbackView })));
+const NotificationsView = lazy(() => import("@/components/school/notifications-view").then((x) => ({ default: x.NotificationsView })));
+const StudentsProgressView = lazy(() => import("@/components/school/students-progress-view").then((x) => ({ default: x.StudentsProgressView })));
+const StaffMusicDock = lazy(() => import("@/components/school/music-dock").then((x) => ({ default: x.StaffMusicDock })));
 const HolidayCalendar = lazy(() => import("@/components/school/holiday-calendar").then((m) => ({ default: m.HolidayCalendar })));
+const VIEW_PRELOAD: Record<string, () => Promise<unknown>> = {
+  home: () => import("@/components/school/dashboard-view"), learners: () => import("@/components/school/learners-view"),
+  marks: () => import("@/components/school/marks-view"), analysis: () => import("@/components/school/analysis-view"),
+  "students-progress": () => import("@/components/school/students-progress-view"), reports: () => import("@/components/school/reports-view"),
+  marklists: () => import("@/components/school/marklists-view"), staff: () => import("@/components/school/staff-view"),
+  mail: () => import("@/components/school/mail-view"), timetable: () => import("@/components/school/timetable-view"),
+  services: () => import("@/components/school/school-services-view"), feedback: () => import("@/components/school/parent-feedback-view"),
+  notifications: () => import("@/components/school/notifications-view"), settings: () => import("@/components/school/settings-view"),
+  results: () => import("@/components/school/results-view"), calendar: () => import("@/components/school/holiday-calendar"),
+};
 const LABELS: Record<string, string> = {
   home: "Overview",
   calendar: "📅 Calendar",
@@ -84,7 +94,7 @@ function PortalPage() {
       else return getWelcomePage().then((fallback) => applyMusic(Boolean(fallback.musicEnabled), fallback.musicUrl || ""));
     }).catch(() => getWelcomePage().then((fallback) => applyMusic(Boolean(fallback.musicEnabled), fallback.musicUrl || "")).catch(() => undefined));
     void loadMusic();
-    const interval = window.setInterval(() => { void loadMusic(); }, 30_000);
+    const interval = window.setInterval(() => { if (document.visibilityState === "visible") void loadMusic(); }, 300_000);
     const handleVisibility = () => { if (document.visibilityState === "visible") void loadMusic(); };
     document.addEventListener("visibilitychange", handleVisibility);
     return () => { window.clearInterval(interval); document.removeEventListener("visibilitychange", handleVisibility); };
@@ -106,7 +116,7 @@ function PortalPage() {
         saveDisplayPreferences(updated);
         return updated;
       });
-    }, 8000);
+    }, 30_000);
     return () => window.clearInterval(timer);
   }, [display.automaticColourChange]);
 
@@ -133,7 +143,7 @@ function PortalPage() {
     void loadUnread();
     const refreshOnFocus = () => { void loadUnread(); };
     const refreshWhenOnline = () => { void loadUnread(); };
-    const timer = window.setInterval(() => { void loadUnread(); }, 5_000);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void loadUnread(); }, 60_000);
     window.addEventListener("focus", refreshOnFocus);
     window.addEventListener("online", refreshWhenOnline);
     return () => {
@@ -232,6 +242,8 @@ function PortalPage() {
               aria-current={current === item ? "page" : undefined}
               aria-busy={pendingView === item}
               className={`mb-1 flex h-11 w-full items-center rounded-md px-3 text-left text-sm ${current === item ? "bg-navy-2 text-brass-soft" : "text-paper/85"} ${pendingView === item ? "opacity-80" : ""}`}
+              onPointerEnter={() => { void VIEW_PRELOAD[item]?.(); }}
+              onFocus={() => { void VIEW_PRELOAD[item]?.(); }}
               onClick={() => {
                 setOpen(false);
                 if (current !== item) setPendingView(item);
@@ -330,6 +342,7 @@ function PortalPage() {
         <div className="portal-page-content px-4 py-6 lg:px-8">
           {error ? <p className="mb-4 rounded-md border border-bad/30 bg-card px-3 py-2 text-sm text-bad">{error}</p> : null}
           {notice ? <p className="mb-4 rounded-md border border-good/30 bg-card px-3 py-2 text-sm text-good">{notice}</p> : null}
+          <Suspense fallback={<p className="text-sm text-muted" role="status">Loading…</p>}>
           {current === "home" ? <DashboardView {...gate} /> : null}
           {current === "calendar" ? <Suspense fallback={<p className="text-sm text-muted">Loading holidays and events calendar.</p>}><HolidayCalendar schoolName={ws.profile.name} motto={ws.profile.motto} /></Suspense> : null}
           {current === "learners" ? <LearnersView {...gate} /> : null}
@@ -346,9 +359,10 @@ function PortalPage() {
           {current === "notifications" ? <NotificationsView {...gate} /> : null}
           {current === "settings" ? <SettingsView {...gate} /> : null}
           {current === "results" ? <ResultsView {...gate} /> : null}
+          </Suspense>
         </div>
       </div>
-      {ws.me.active && canActorAccess(ws.roleAccess, ws.me.role, "music", "view") ? <StaffMusicDock url={staffMusic.enabled ? staffMusic.url : ""} options={staffMusic.options || {}} /> : null}
+      {ws.me.active && canActorAccess(ws.roleAccess, ws.me.role, "music", "view") ? <Suspense fallback={null}><StaffMusicDock url={staffMusic.enabled ? staffMusic.url : ""} options={staffMusic.options || {}} /></Suspense> : null}
     </div>
   );
 }
