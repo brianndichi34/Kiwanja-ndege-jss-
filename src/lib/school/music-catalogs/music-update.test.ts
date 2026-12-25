@@ -1,0 +1,2 @@
+import assert from "node:assert/strict";import test from "node:test";import {musicUpdateMode,musicUpdateQueries} from "./music-update.ts";
+test("selected option routes update",()=>{assert.equal(musicUpdateMode("Catholic"),"catholic");assert.equal(musicUpdateMode("TikTok/YouTube Trending"),"trending");assert.equal(musicUpdateMode("Gospel"),"genre");assert.match(musicUpdateQueries("Catholic").join(" "),/kiswahili/i);assert.match(musicUpdateQueries("Gospel")[0],/Gospel trending/)});
