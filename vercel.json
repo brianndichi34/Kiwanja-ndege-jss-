@@ -8,6 +8,14 @@
     {
       "path": "/api/cron-backup",
       "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron-holiday-wishes",
+      "schedule": "30 2 * * *"
+    },
+    {
+      "path": "/api/cron-holiday-wishes",
+      "schedule": "30 14 * * *"
     }
   ]
 }
