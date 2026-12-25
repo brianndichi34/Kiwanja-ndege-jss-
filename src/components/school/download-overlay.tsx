@@ -53,12 +53,14 @@ export function DownloadOverlay() {
     };
     window.addEventListener("kiwanja-download-start", start);
     window.addEventListener("kiwanja-download-complete", handleComplete);
+    window.addEventListener("kiwanja-download-ready", handleComplete);
     window.addEventListener("kiwanja-download-settings", settingsChanged);
     document.addEventListener("click", clickFallback, true);
     return () => {
       if (timer.current) clearTimeout(timer.current);
       window.removeEventListener("kiwanja-download-start", start);
       window.removeEventListener("kiwanja-download-complete", handleComplete);
+      window.removeEventListener("kiwanja-download-ready", handleComplete);
       window.removeEventListener("kiwanja-download-settings", settingsChanged);
       document.removeEventListener("click", clickFallback, true);
     };

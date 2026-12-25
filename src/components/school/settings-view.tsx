@@ -13,6 +13,8 @@ import { DEFAULT_MUSIC_OPTIONS, formatPlaylistText, normalizeMusicOptions, parse
 import { MusicStudioCard } from "@/components/school/music-studio";
 import { PlaylistManagerCard } from "@/components/school/playlist-manager";
 import { AdminAutomationCards } from "@/components/school/admin-automation-cards";
+import { HolidayWishesCard } from "@/components/school/holiday-wishes-card";
+import { saveBlobDownload } from "@/lib/school/download-file";
 import { SchoolLogo } from "@/components/school/logo";
 import { DEFAULT_REPORT_CARD_COLORS, reportCardColors, reportLevelColorMap } from "@/lib/school/report-card-presentation";
 
@@ -29,12 +31,7 @@ export function SettingsView({ ws, refresh, flash, onWelcomeChange }: Gate) {
       const blob = isZip
         ? new Blob([zipSync({ [jsonName]: strToU8(json) })], { type: "application/zip" })
         : new Blob([json], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = isZip ? `kiwanja-school-backup-${dateStamp}.zip` : jsonName;
-      link.click();
-      URL.revokeObjectURL(url);
+saveBlobDownload(blob, isZip ? `kiwanja-school-backup-${dateStamp}.zip` : jsonName);
       flash(`School records ${isZip ? "ZIP" : "JSON"} backup downloaded successfully. Store it somewhere private.`);
     } catch (error) { flash(errText(error), true); }
   }
@@ -57,6 +54,7 @@ export function SettingsView({ ws, refresh, flash, onWelcomeChange }: Gate) {
       {ws.me.role === "super_admin" ? <PlaylistManagerCard flash={flash} /> : null}
       {(ws.me.role === "super_admin" || ws.me.isDeputy) ? <ParentContactAccessCard flash={flash} /> : null}
       {ws.me.role === "super_admin" ? <AdminAutomationCards flash={flash} /> : null}
+      {ws.me.role === "super_admin" ? <HolidayWishesCard flash={flash} schoolName={ws.profile.name} motto={ws.profile.motto} /> : null}
       {ws.me.role === "super_admin" ? <EmailBackupCard flash={flash} /> : null}
       {ws.me.role === "super_admin" ? <AdmissionNumberFormatCard flash={flash} /> : null}
       {ws.me.role === "super_admin" ? <AppIconCard flash={flash} /> : null}

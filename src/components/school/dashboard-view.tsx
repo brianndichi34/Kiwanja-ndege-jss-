@@ -1,3 +1,4 @@
+import { todayTomorrowHoliday } from "@/lib/school/holiday-wishes";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { SchoolIntelligenceCenter } from "@/components/school/school-intelligence-center";
@@ -328,7 +329,7 @@ export function DashboardView({ ws, refresh, flash }: Gate) {
         <h1 className="mt-1 font-serif text-3xl text-navy">{(() => {
           const hour = new Date().getHours();
           const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : hour < 21 ? "Good evening" : "Good night";
-          return `${greeting}, ${ws.me.fullName}`;
+          const tt=todayTomorrowHoliday(); const hol=tt.today?tt.today.occasion:tt.tomorrow?tt.tomorrow.occasion:null; return `${greeting}, ${ws.me.fullName}${hol?` — ${tt.today?"Today":"Tomorrow"}: ${hol.emoji} ${hol.name}`:""}`;
         })()}</h1>
         <p className="mt-1 text-sm text-muted">{(() => {
           const now = new Date();
