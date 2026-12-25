@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { createWorker } from "tesseract.js";
 import type { Gate } from "@/components/school/gate";
 import { btnClass, btnGhost, errText, inputClass } from "@/components/school/gate";
 import { PeriodBar, useSchoolPeriod } from "@/components/school/period-bar";
@@ -164,6 +163,7 @@ export function MarksView({ ws, refresh, flash }: Gate) {
       const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
       pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.mjs`;
       const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+      const { createWorker } = await import("tesseract.js");
       const worker = await createWorker("eng", 1, { logger: (message) => setOcrProgress(`${message.status} ${Math.round(message.progress * 100)}%`) });
       try {
         let text = "";
@@ -182,6 +182,7 @@ export function MarksView({ ws, refresh, flash }: Gate) {
     }
     if (file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|heic)$/i.test(name)) {
       setOcrProgress("Preparing image OCR…");
+      const { createWorker } = await import("tesseract.js");
       const worker = await createWorker("eng", 1, { logger: (message) => setOcrProgress(`${message.status} ${Math.round(message.progress * 100)}%`) });
       try {
         const text = (await worker.recognize(file)).data.text;

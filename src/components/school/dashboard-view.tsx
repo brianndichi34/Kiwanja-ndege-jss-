@@ -1,6 +1,6 @@
 import { todayTomorrowHoliday } from "@/lib/school/holiday-wishes";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+const LazyBarChart = lazy(() => import("@/components/school/lazy-bar-chart").then((m) => ({ default: m.LazyBarChart })));
 import { SchoolIntelligenceCenter } from "@/components/school/school-intelligence-center";
 import type { Gate } from "@/components/school/gate";
 import { PeriodBar, useSchoolPeriod } from "@/components/school/period-bar";
@@ -415,15 +415,7 @@ export function DashboardView({ ws, refresh, flash }: Gate) {
         <article className="rounded-md border border-line bg-card p-4 shadow-card">
           <h2 className="font-serif text-xl text-navy">{focusGrade?.grade.name ?? "Grade"} subject means</h2>
           <div className="mt-4 h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chart}>
-                <CartesianGrid stroke="#e3dac8" vertical={false} />
-                <XAxis dataKey="name" tick={{ fill: "#6b6258", fontSize: 12 }} />
-                <YAxis domain={[0, 100]} tick={{ fill: "#6b6258", fontSize: 12 }} />
-                <Tooltip />
-                <Bar dataKey="mean" fill="#1d4e89" radius={3} />
-              </BarChart>
-            </ResponsiveContainer>
+            <Suspense fallback={<p className="text-sm text-muted">Loading chart…</p>}><LazyBarChart data={chart} /></Suspense>
           </div>
         </article>
         <article className="rounded-md border border-line bg-card p-4 shadow-card">

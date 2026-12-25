@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { lazy, Suspense, useMemo, useState } from "react";
+const LazyBarChart = lazy(() => import("@/components/school/lazy-bar-chart").then((m) => ({ default: m.LazyBarChart })));
 import type { Gate } from "@/components/school/gate";
 import { canActorAccess } from "@/lib/school/role-access";
 import { btnGhost, errText, inputClass } from "@/components/school/gate";
@@ -807,15 +807,7 @@ function Chart({ title, data, color }: { title: string; data: Array<{ name: stri
     <article className="rounded-md border border-line bg-card p-4">
       <h2 className="font-serif text-xl text-navy">{title}</h2>
       <div className="mt-3 h-56">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data}>
-            <CartesianGrid stroke="#e3dac8" vertical={false} />
-            <XAxis dataKey="name" tick={{ fill: "#6b6258", fontSize: 12 }} />
-            <YAxis domain={[0, 100]} tick={{ fill: "#6b6258", fontSize: 12 }} />
-            <Tooltip />
-            <Bar dataKey="mean" fill={color} radius={3} />
-          </BarChart>
-        </ResponsiveContainer>
+        <Suspense fallback={<p className="text-sm text-muted">Loading chart…</p>}><LazyBarChart data={data} color={color} /></Suspense>
       </div>
     </article>
   );
