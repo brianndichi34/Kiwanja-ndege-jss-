@@ -10,3 +10,6 @@ coverage/
 .DS_Store
 npm-debug.log*
 pnpm-debug.log*
+
+# Portal snapshots/backups do not belong in the repo (bloats every clone/zip)
+*.zip

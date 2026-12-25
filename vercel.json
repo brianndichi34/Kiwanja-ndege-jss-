@@ -17,5 +17,25 @@
       "path": "/api/cron-holiday-wishes",
       "schedule": "30 14 * * *"
     }
+  ],
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(logo.png|app-icon.png|og.jpg|kiwanja-ndege-report-logo.png|kiwanja-ndege-report-logo-v2.png)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    }
   ]
 }
