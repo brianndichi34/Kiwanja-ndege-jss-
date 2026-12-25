@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Bell, Menu, Palette, SlidersHorizontal, X } from "lucide-react";
 import { SchoolLogo } from "@/components/school/logo";
 import { AnalysisView } from "@/components/school/analysis-view";
@@ -24,8 +24,10 @@ import { parseMusicSetting, type MusicOptions } from "@/lib/school/music";
 import { canActorAccess } from "@/lib/school/role-access";
 import { applyDisplayPreferences, DEFAULT_DISPLAY_PREFERENCES, DISPLAY_PALETTES, readDisplayPreferences, saveDisplayPreferences, type LocalDisplayPreferences } from "@/lib/school/display";
 
+const HolidayCalendar = lazy(() => import("@/components/school/holiday-calendar").then((m) => ({ default: m.HolidayCalendar })));
 const LABELS: Record<string, string> = {
   home: "Overview",
+  calendar: "📅 Calendar",
   learners: "Learners",
   marks: "Enter marks",
   analysis: "Analysis",
@@ -329,6 +331,7 @@ function PortalPage() {
           {error ? <p className="mb-4 rounded-md border border-bad/30 bg-card px-3 py-2 text-sm text-bad">{error}</p> : null}
           {notice ? <p className="mb-4 rounded-md border border-good/30 bg-card px-3 py-2 text-sm text-good">{notice}</p> : null}
           {current === "home" ? <DashboardView {...gate} /> : null}
+          {current === "calendar" ? <Suspense fallback={<p className="text-sm text-muted">Loading holidays and events calendar.</p>}><HolidayCalendar schoolName={ws.profile.name} motto={ws.profile.motto} /></Suspense> : null}
           {current === "learners" ? <LearnersView {...gate} /> : null}
           {current === "marks" ? <MarksView {...gate} /> : null}
           {current === "analysis" ? <AnalysisView {...gate} /> : null}
