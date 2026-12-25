@@ -7,6 +7,8 @@
 // body sign-off for automatic wishes — never the email From header.
 export const SCHOOL_PORTAL_DOMAIN = "kiwanja.briantech.eu.cc";
 export const SCHOOL_PORTAL_URL = `https://${SCHOOL_PORTAL_DOMAIN}`;
+export const SCHOOL_PORTAL_ALT_DOMAIN = "kiwanjandege.vercel.app";
+export const SCHOOL_PORTAL_ALT_URL = `https://${SCHOOL_PORTAL_ALT_DOMAIN}`;
 export const DEFAULT_SCHOOL_NAME = "KIWANJA NDEGE JUNIOR SECONDARY SCHOOL";
 export const DEFAULT_SCHOOL_MOTTO = "ARISE AND SHINE THE SKY IS THE LIMIT";
 
@@ -17,7 +19,7 @@ export function resolveSchoolName(name?: string | null): string {
 }
 
 export function emailFooter(schoolName?: string | null, backupUrl?: string | null): string {
-  const lines = ["—", resolveSchoolName(schoolName), SCHOOL_PORTAL_URL];
+  const lines = ["—", resolveSchoolName(schoolName), SCHOOL_PORTAL_URL, `Alternative: ${SCHOOL_PORTAL_ALT_URL}`];
   const backup = (backupUrl ?? "").trim();
   if (backup && !backup.includes(SCHOOL_PORTAL_DOMAIN)) {
     lines.push(`Backup portal (use if the first link is unavailable): ${backup}`);
@@ -36,7 +38,7 @@ const escapeHtml = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export function emailFooterHtml(schoolName?: string | null): string {
-  return `<hr style="border:none;border-top:1px solid #e5e0d5;margin:24px 0 12px"/><p style="font-size:14px;line-height:1.6;color:#444;margin:0"><strong>${escapeHtml(resolveSchoolName(schoolName))}</strong><br/><a href="${SCHOOL_PORTAL_URL}">${SCHOOL_PORTAL_DOMAIN}</a></p>`;
+  return `<hr style="border:none;border-top:1px solid #e5e0d5;margin:24px 0 12px"/><p style="font-size:14px;line-height:1.6;color:#444;margin:0"><strong>${escapeHtml(resolveSchoolName(schoolName))}</strong><br/><a href="${SCHOOL_PORTAL_URL}">${SCHOOL_PORTAL_DOMAIN}</a><br/>Alternative: <a href="${SCHOOL_PORTAL_ALT_URL}">${SCHOOL_PORTAL_ALT_DOMAIN}</a></p>`;
 }
 
 /**
