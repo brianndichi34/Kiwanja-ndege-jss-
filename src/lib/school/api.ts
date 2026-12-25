@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import { strToU8, zipSync } from "fflate";
 import { getSql, type Sql } from "@/lib/db";
+import { emailFromHeader, withEmailFooter } from "@/lib/school/email-footer";
 import type { AppearancePalette, Assignment, AvailabilityLevel, Band, ClassConstraint, Decorated, Exam, Grade, Learner, LessonRelation, MailItem, Mark, MarkControl, Me, PathwayScores, Placement, Profile, ReportExtras, Role, StaffMember, Stream, Subject, SubjectConstraint, SubjectRemark, SubjectTeacherSlot, TeacherContract, TermAssessment, TermNote, TimetableAvailability, TimetableEntry, TimetablePeriod, TimetableRequirement, TimetableRoom, TimetableState, TimetableVersion, Workspace } from "@/lib/school/model";
 import { DEFAULT_APPEARANCE, isAdmin, buildBoards, decorate, can, canEditLearner, canEditMark, canManageTimetable } from "@/lib/school/model";
 import { initialsForSubject, meanForPeriod, previousPeriod } from "@/lib/school/extras";
@@ -149,7 +150,7 @@ async function readActor(): Promise<Me | null> {
   };
 }
 
-async function requireActor() {
+export async function requireActor() {
   const me = await readActor();
   if (!me) throw new Error("Sign in required.");
   return me;
@@ -2495,7 +2496,10 @@ type EmailAttachment = { filename: string; content: string };
 
 async function sendEmail(to: string, subject: string, body: string, attachments: EmailAttachment[] = []) {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.EMAIL_FROM || "Kiwanja Ndege JSS Portal <no-reply@kiwanjajss.lovie.me>";
+  let schoolName: string | null = null;
+  try { const sql = await getSql(); const rows = await sql<{ name: string }>`select name from school_profile where id = 1`; schoolName = rows[0]?.name ?? null; } catch { /* footer/from fall back to Kiwanja Ndege defaults */ }
+  const from = emailFromHeader(schoolName, process.env.EMAIL_FROM || "Kiwanja Ndege JSS Portal <no-reply@kiwanjajss.lovie.me>");
+  body = withEmailFooter(body, schoolName);
   if (!apiKey) return { sent: false, reason: "No email service configured (set RESEND_API_KEY)" };
   try {
     const res = await fetch("https://api.resend.com/emails", {
