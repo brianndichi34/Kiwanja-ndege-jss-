@@ -4,7 +4,7 @@ import { getSql, type Sql } from "@/lib/db";
 import { requireActor } from "@/lib/school/api";
 const isTrueSuper=(me:{role:string;isDeputy?:boolean})=>me.role==="super_admin"&&!me.isDeputy;
 import { greetingFor, holidaySlot, SYSTEM_SENDER_ID, SYSTEM_SENDER_NAME, nairobiDateISO, normalizeHolidaySettings, occasionOn, occasionsForYear, type HolidaySettings } from "@/lib/school/holiday-wishes";
-import { bannerPng } from "@/lib/school/holiday-banner-png";
+import { bannerPng, photoBannerPath } from "@/lib/school/holiday-banner-png";
 import { emailFooter, emailFooterHtml, emailFromHeader, resolveSchoolName, withEmailFooter } from "@/lib/school/email-footer";
 
 // School name/motto exactly as set in Settings (school_profile), e.g. KIWANJA NDEGE JUNIOR SECONDARY SCHOOL.
@@ -53,11 +53,26 @@ export const sendHolidayWishTest=createServerFn({method:"POST"})
    await sql`insert into notification_deliveries(id,notification_id,user_id) values(${'ndel_'+randomBytes(9).toString('hex')},${id},${target!.id}) on conflict (notification_id,user_id) do nothing`;
    portal=true;}
   if(data.emailChannel!==false){if(!target.email?.includes("@"))emailReason="No email address for this person.";
-   else{const r=await emailWish(target.email,title,body,bannerPng(occasion,school.name,school.motto),school.name);emailSent=r.sent;emailReason=r.sent?"":(r.reason??"failed");}}
+   else{const r=await emailWish(target.email,title,body,await bannerImage(occasion,school),school.name);emailSent=r.sent;emailReason=r.sent?"":(r.reason??"failed");}}
   // Deliberately no holiday_wish_deliveries row: a test must not block the real occasion send.
   return{occasion:occasion.key,occasionName:occasion.name,to:target.email||target.full_name,name:target.full_name,portal,email:emailSent,emailReason};});
 
-async function emailWish(to:string,title:string,body:string,png:Buffer,schoolName?:string){
+
+// Clear photographic card for festive occasions: fetch the pre-composited JPG
+// from our own portal (both domains), validate JPEG magic/size, else fall
+// back to the illustrated PNG. Only when school identity matches the baked-in
+// Kiwanja name/motto, so a renamed school never gets the wrong card.
+type BannerImage={buf:Buffer;type:string;ext:string};
+async function bannerImage(occasion:{key:string},school:{name:string;motto:string}):Promise<BannerImage>{
+ const path=photoBannerPath(occasion.key);
+ if(path&&school.name==="KIWANJA NDEGE JUNIOR SECONDARY SCHOOL"&&school.motto==="ARISE AND SHINE THE SKY IS THE LIMIT"){
+  for(const origin of ["https://kiwanja.briantech.eu.cc","https://kiwanjandege.vercel.app"]){
+   try{const r=await fetch(origin+path,{signal:AbortSignal.timeout(8000)});
+    if(r.ok){const buf=Buffer.from(await r.arrayBuffer());
+     if(buf.length>20000&&buf.length<900000&&buf[0]===0xff&&buf[1]===0xd8)return{buf,type:"image/jpeg",ext:"jpg"};}}catch{/* try alternative domain, then PNG fallback */}}}
+ return{buf:bannerPng(occasion as never,school.name,school.motto),type:"image/png",ext:"png"};}
+
+async function emailWish(to:string,title:string,body:string,png:BannerImage,schoolName?:string){
  const key=process.env.RESEND_API_KEY, from=emailFromHeader(schoolName,process.env.EMAIL_FROM); // From display name = set school name, not SYSTEM AUTOMATIC NOTIFICATIONS (portal/body only)
  if(!key) return{sent:false,reason:"RESEND_API_KEY not configured"};
  // PNG via CID: Gmail/phones cannot open SVG attachments or data-URI SVG.
@@ -66,7 +81,7 @@ async function emailWish(to:string,title:string,body:string,png:Buffer,schoolNam
  const htmlBody=body.trimEnd().replace(/\n\n—\n[^\n]+\nhttps:\/\/kiwanjajs\.schoolportal\.eu\.cc$/,"");
  const html=`<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto"><img alt="Holiday greeting card" width="640" style="width:100%;max-width:640px;height:auto;border-radius:16px" src="cid:${cid}"/><h1>${title}</h1><p style="white-space:pre-line;font-size:16px;line-height:1.6">${htmlBody.replace(/</g,"&lt;")}</p>${emailFooterHtml(schoolName)}</div>`;
  try{const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"},
-  body:JSON.stringify({from,to:[to],subject:title,text,html,attachments:[{filename:"kiwanja-holiday-greeting.png",content:png.toString("base64"),content_type:"image/png",content_id:cid}]})});
+  body:JSON.stringify({from,to:[to],subject:title,text,html,attachments:[{filename:`kiwanja-holiday-greeting.${png.ext}`,content:png.buf.toString("base64"),content_type:png.type,content_id:cid}]})});
   return r.ok?{sent:true}:{sent:false,reason:`HTTP ${r.status}`};}catch(e){return{sent:false,reason:e instanceof Error?e.message:"failed"};}}
 
 export async function runHolidayWishes(sql:Sql,now=new Date(),opts:{forceEmail?:boolean}={}){
@@ -80,7 +95,7 @@ export async function runHolidayWishes(sql:Sql,now=new Date(),opts:{forceEmail?:
  // Parents only where account successfully created/active (users row role=parent, active).
  const users=await sql<{id:string;email:string;full_name:string;role:string}>`
   select id,email,full_name,role from users where active=true and role=any(${roles}::text[]) order by role,full_name`;
- const school=await loadSchoolIdentity(sql);const png=bannerPng(occasion,school.name,school.motto); let portal=0,email=0,failed=0;
+ const school=await loadSchoolIdentity(sql);const png=await bannerImage(occasion,school); let portal=0,email=0,failed=0;
  for(const u of users){const g0=greetingFor(occasion,u.full_name,u.role,school.name,school.motto);const g={...g0,body:g0.body+`\n\n— ${SYSTEM_SENDER_NAME}\n\n${emailFooter(school.name)}`};
   if(settings.portalEnabled){
    const claim=await sql<{user_id:string}>`insert into holiday_wish_deliveries(occasion_key,occasion_year,user_id,channel,slot)

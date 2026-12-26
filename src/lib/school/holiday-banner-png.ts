@@ -357,3 +357,12 @@ export function bannerPng(o: HolidayOccasion, school = "KIWANJA NDEGE JUNIOR SEC
   cv.text(domains, 800 * SS, 649 * SS, ds, [255, 255, 255]);
   return encodePng(cv.downscale(SS));
 }
+
+// Photographic festive cards (pre-composited 1600x900 JPGs in public/, from
+// holiday-banner-bg.jpg): clear learner photo card, with
+// Kiwanja name, motto and BOTH domains baked in. Server fetches the JPG and
+// attaches it CID-inline; illustrated bannerPng above is the fallback.
+export const PHOTO_BANNER_KEYS = ["christmas", "boxing-day", "christmas-eve", "new-year", "new-years-eve"] as const;
+export function photoBannerPath(key: string): string | null {
+  return (PHOTO_BANNER_KEYS as readonly string[]).includes(key) ? `/holiday-banner-${key}.jpg` : null;
+}

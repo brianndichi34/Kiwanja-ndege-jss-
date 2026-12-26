@@ -1,6 +1,6 @@
 import test from "node:test";import assert from "node:assert/strict";
 import{occasionOn,easterSunday,holidaySlot,todayTomorrowHoliday,upcomingOccasions,occasionsForYear,SYSTEM_SENDER_NAME,greetingFor,normalizeHolidaySettings,holidayCountdown,nextSendSlot,formatCountdown,previewHolidayGreeting,summarizeDeliveries}from"./holiday-wishes.ts";
-import{bannerPng}from"./holiday-banner-png.ts";
+import{bannerPng,photoBannerPath}from"./holiday-banner-png.ts";
 test("christmas and new year",()=>{assert.equal(occasionOn("2026-12-25")?.key,"christmas");assert.equal(occasionOn("2027-01-01")?.key,"new-year");assert.equal(occasionOn("2026-12-24")?.key,"christmas-eve");});
 test("easter computus 2026",()=>{assert.deepEqual(easterSunday(2026),{month:4,day:5});assert.equal(occasionOn("2026-04-03")?.key,"good-friday");});
 test("greeting/banner/settings",()=>{const o=occasionOn("2026-12-25")!;assert.match(greetingFor(o,"Mary","parent").body,/Mary/);const png=bannerPng(o);assert.deepEqual([...png.subarray(0,8)],[137,80,78,71,13,10,26,10]);assert.equal(png.readUInt32BE(16),1600);assert.equal(png.readUInt32BE(20),900);assert.ok(png.length>10000&&png.length<900000);assert.equal(normalizeHolidaySettings({custom:[{key:"x"}]}).custom.length,0);});
@@ -28,3 +28,5 @@ test("countdown + next send + preview + delivery log summary",()=>{
  assert.match(pv.subject,/Merry Christmas/);assert.match(pv.body,/SYSTEM AUTOMATIC NOTIFICATIONS/);assert.match(pv.portalScope,/Holiday wishes/);
  const sum=summarizeDeliveries([{occasion_key:"christmas",occasion_year:2026,channel:"portal",status:"sent",slot:1},{occasion_key:"christmas",occasion_year:2026,channel:"email",status:"failed",slot:1},{occasion_key:"christmas",occasion_year:2026,channel:"email",status:"sent",slot:2}]);
  assert.deepEqual([sum.total,sum.portal,sum.email,sum.sent,sum.failed],[3,1,2,2,1]);});
+
+test("photographic festive banner paths",()=>{assert.equal(photoBannerPath("boxing-day"),"/holiday-banner-boxing-day.jpg");assert.equal(photoBannerPath("christmas"),"/holiday-banner-christmas.jpg");assert.equal(photoBannerPath("jamhuri"),null);});
