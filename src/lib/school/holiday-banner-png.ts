@@ -1,4 +1,4 @@
-// Server-only greeting-card photo: renders a real PNG (1200x630) with no
+// Server-only greeting-card photo: renders a real PNG (1600x900) with no
 // image dependencies. Gmail/phones cannot open SVG attachments or data-URI
 // SVG images, so the holiday email must carry a PNG (CID-inline + attached).
 import { deflateSync } from "node:zlib";
@@ -94,7 +94,7 @@ const mix = (a: RGB, b: RGB, t: number): RGB => [
 ];
 
 const SS = 3; // supersample factor, downscaled for smooth edges
-const W = 1200, H = 630;
+const W = 1600, H = 900;
 
 class Canvas {
   px: Uint8Array; w: number; h: number;
@@ -140,6 +140,29 @@ class Canvas {
           if (glyph[row][col] === "#") this.rect(x + col * scale, top + row * scale, scale, scale, c);
       x += advance;
     }
+  }
+
+  roundRect(x:number,y:number,w:number,h:number,r:number,c:RGB,alpha=1){
+    this.rect(x+r,y,w-2*r,h,c,alpha); this.rect(x,y+r,w,h-2*r,c,alpha);
+    for(const [cx,cy] of [[x+r,y+r],[x+w-r,y+r],[x+r,y+h-r],[x+w-r,y+h-r]]) this.circle(cx,cy,r,c,alpha);
+  }
+  line(x1:number,y1:number,x2:number,y2:number,t:number,c:RGB,alpha=1){
+    const steps=Math.max(2,Math.ceil(Math.hypot(x2-x1,y2-y1)/2));
+    for(let i=0;i<=steps;i++) this.circle(x1+(x2-x1)*i/steps,y1+(y2-y1)*i/steps,t/2,c,alpha);
+  }
+  textWidth(str:string,scale:number){return str.length*6*scale-scale;}
+  textAt(str:string,x:number,top:number,scale:number,c:RGB){ // left-aligned
+    const advance=6*scale; let cx=x;
+    for(const ch of str){const glyph=FONT[ch]??FONT["?"];
+      for(let row=0;row<7;row++)for(let col=0;col<5;col++)
+        if(glyph[row][col]==="#")this.rect(cx+col*scale,top+row*scale,scale,scale,c);
+      cx+=advance;}
+  }
+  boldText(str:string,cx:number,top:number,scale:number,c:RGB,outline:RGB){
+    const o=Math.max(2,Math.round(scale*0.34));
+    for(const [dx,dy] of [[-o,0],[o,0],[0,-o],[0,o],[-o,-o],[o,-o],[-o,o],[o,o],[0,o*1.6]])
+      this.text(str,cx+dx,top+dy,scale,outline);
+    this.text(str,cx,top,scale,c);
   }
   downscale(f: number): Canvas {
     const out = new Canvas(this.w / f, this.h / f);
@@ -225,36 +248,112 @@ function encodePng(cv: Canvas): Buffer {
   ]);
 }
 
-/** Greeting-card photo as PNG bytes (1200x630), safe to attach/inline in email. */
+/** Greeting-card photo as PNG bytes (1600x900), safe to attach/inline in email.
+ *  Rich festive card in a rich festive style: string lights, gifts, tree,
+ *  subtitle pill, school + motto, and both portal domains in a pill. */
 export function bannerPng(o: HolidayOccasion, school = "KIWANJA NDEGE JUNIOR SECONDARY SCHOOL", motto = "ARISE AND SHINE THE SKY IS THE LIMIT"): Buffer {
   const cv = new Canvas(W * SS, H * SS);
   const c1 = hex(o.colors[0]), c2 = hex(o.colors[1]);
-  for (let y = 0; y < cv.h; y++) for (let x = 0; x < cv.w; x++)
-    cv.set(x, y, mix(c1, c2, (x / cv.w + y / cv.h) / 2));
-  // Soft decorative circles + deterministic sparkle dots.
-  cv.circle(1050 * SS, 90 * SS, 160 * SS, [255, 255, 255], 0.14);
-  cv.circle(120 * SS, 560 * SS, 190 * SS, [255, 255, 255], 0.12);
-  let seed = 42;
-  const rand = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
-  for (let i = 0; i < 90; i++)
-    cv.circle(rand() * cv.w, rand() * cv.h, (2 + rand() * 3) * SS, [255, 247, 214], 0.55);
-  // Gold double border.
-  const gold: RGB = [201, 162, 39];
-  for (const inset of [18, 28]) {
-    const t = 3 * SS, a = inset * SS;
-    cv.rect(a, a, cv.w - 2 * a, t, gold, 0.9);
-    cv.rect(a, cv.h - a - t, cv.w - 2 * a, t, gold, 0.9);
-    cv.rect(a, a, t, cv.h - 2 * a, gold, 0.9);
-    cv.rect(cv.w - a - t, a, t, cv.h - 2 * a, gold, 0.9);
+  const festive = ["christmas", "boxing-day", "new-year", "new-years-eve"].includes(o.key);
+  const deep: RGB = festive ? [88, 10, 18] : mix(c1, [0, 0, 0], 0.45);
+  const warm: RGB = festive ? [185, 28, 28] : c1;
+  const glow: RGB = festive ? [217, 119, 6] : c2;
+  // Vertical festive gradient with a warm centre glow.
+  for (let y = 0; y < cv.h; y++) {
+    const t = y / cv.h;
+    const row = t < 0.55 ? mix(deep, warm, t / 0.55) : mix(warm, glow, (t - 0.55) / 0.45);
+    cv.rect(0, y, cv.w, 1, row);
   }
-  motif(cv, o.key, (W / 2) * SS, 168 * SS, SS);
-  const fit = (str: string, maxScale: number) =>
-    Math.max(3, Math.min(maxScale, Math.floor((1040 * SS) / (Math.max(1, str.length) * 6))));
-  const headline = o.headline;
-  const hs = fit(headline, 13 * SS);
-  cv.text(headline, (W / 2) * SS + 2 * SS, 318 * SS + 2 * SS, hs, [0, 0, 0]); // shadow
-  cv.text(headline, (W / 2) * SS, 318 * SS, hs, [255, 255, 255]);
-  cv.text(school, (W / 2) * SS, 448 * SS, fit(school, 6 * SS), [255, 247, 214]);
-  cv.text(motto || "ARISE AND SHINE THE SKY IS THE LIMIT", (W / 2) * SS, 522 * SS, fit(motto || "ARISE AND SHINE THE SKY IS THE LIMIT", 5 * SS), [255, 255, 255]);
+  cv.circle(800 * SS, 330 * SS, 520 * SS, [255, 214, 120], 0.16);
+  cv.circle(800 * SS, 330 * SS, 330 * SS, [255, 230, 160], 0.14);
+  // Snow / sparkle.
+  let seed = 1234567;
+  const rand = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  for (let i = 0; i < 260; i++)
+    cv.circle(rand() * cv.w, rand() * cv.h, (1.5 + rand() * 3.5) * SS, [255, 250, 230], 0.35 + rand() * 0.5);
+  // String lights across the top (two swags, coloured bulbs with glow).
+  const bulbCols: RGB[] = [[239,68,68],[249,199,79],[34,197,94],[59,130,246],[236,72,153],[255,255,255]];
+  for (const [x0, x1, sag] of [[-40, 820, 120], [780, 1640, 120]] as const) {
+    let px = x0 * SS, py = 6 * SS;
+    for (let i = 1; i <= 60; i++) {
+      const t = i / 60, x = (x0 + (x1 - x0) * t) * SS;
+      const y = (6 + sag * 4 * t * (1 - t)) * SS;
+      cv.line(px, py, x, y, 3 * SS, [40, 20, 10], 0.85); px = x; py = y;
+      if (i % 4 === 0) {
+        const col = bulbCols[(i / 4) % bulbCols.length];
+        cv.circle(x, y + 16 * SS, 17 * SS, col, 0.28);
+        cv.circle(x, y + 16 * SS, 9 * SS, col);
+        cv.circle(x - 3 * SS, y + 12 * SS, 3 * SS, [255, 255, 255], 0.9);
+      }
+    }
+  }
+  // Snowy ground hills.
+  cv.circle(240 * SS, 1010 * SS, 420 * SS, [255, 248, 235], 0.92);
+  cv.circle(1420 * SS, 1030 * SS, 480 * SS, [255, 244, 220], 0.92);
+  cv.circle(820 * SS, 1080 * SS, 520 * SS, [255, 250, 240], 0.95);
+  // Decorated tree, right side.
+  const tx = 1335 * SS, ty = 470 * SS;
+  cv.triangle(tx, ty - 250 * SS, tx - 130 * SS, ty - 60 * SS, tx + 130 * SS, ty - 60 * SS, [20, 83, 45]);
+  cv.triangle(tx, ty - 170 * SS, tx - 165 * SS, ty + 60 * SS, tx + 165 * SS, ty + 60 * SS, [22, 101, 52]);
+  cv.triangle(tx, ty - 80 * SS, tx - 200 * SS, ty + 185 * SS, tx + 200 * SS, ty + 185 * SS, [21, 128, 61]);
+  cv.rect(tx - 24 * SS, ty + 185 * SS, 48 * SS, 55 * SS, [120, 72, 20]);
+  star(cv, tx, ty - 275 * SS, 42 * SS, [249, 199, 79]);
+  for (let i = 0; i < 42; i++) {
+    const yy = ty - 220 * SS + rand() * 380 * SS;
+    const spread = 30 * SS + ((yy - (ty - 250 * SS)) / (435 * SS)) * 165 * SS;
+    cv.circle(tx + (rand() * 2 - 1) * spread, yy, (6 + rand() * 6) * SS, bulbCols[i % bulbCols.length]);
+  }
+  // Gift boxes, bottom corners.
+  const gift = (gx: number, gy: number, gw: number, gh: number, box: RGB, ribbon: RGB) => {
+    cv.roundRect(gx * SS, gy * SS, gw * SS, gh * SS, 10 * SS, box);
+    cv.rect((gx - 8) * SS, (gy - 22) * SS, (gw + 16) * SS, 26 * SS, mix(box, [255,255,255], 0.18));
+    cv.rect((gx + gw / 2 - 11) * SS, (gy - 22) * SS, 22 * SS, (gh + 22) * SS, ribbon);
+    cv.circle((gx + gw / 2 - 20) * SS, (gy - 34) * SS, 16 * SS, ribbon);
+    cv.circle((gx + gw / 2 + 20) * SS, (gy - 34) * SS, 16 * SS, ribbon);
+  };
+  gift(70, 700, 150, 130, [185, 28, 28], [249, 199, 79]);
+  gift(215, 745, 110, 95, [22, 101, 52], [239, 68, 68]);
+  gift(1160, 760, 105, 90, [29, 78, 216], [249, 199, 79]);
+  gift(90, 300, 92, 82, [22, 101, 52], [249, 199, 79]);
+  // Gold double border with corner baubles.
+  const gold: RGB = [212, 175, 55];
+  for (const inset of [16, 27]) {
+    const t = 4 * SS, a = inset * SS;
+    cv.rect(a, a, cv.w - 2 * a, t, gold, 0.95);
+    cv.rect(a, cv.h - a - t, cv.w - 2 * a, t, gold, 0.95);
+    cv.rect(a, a, t, cv.h - 2 * a, gold, 0.95);
+    cv.rect(cv.w - a - t, a, t, cv.h - 2 * a, gold, 0.95);
+  }
+  const fit = (str: string, maxScale: number, maxW = 1380) =>
+    Math.max(3, Math.min(maxScale, Math.floor((maxW * SS) / (Math.max(1, str.length) * 6))));
+  // Headline, word-coloured with a thick outline, thick dark outline.
+  const words = o.headline.split(" ");
+  const wordCols: RGB[] = [[255, 213, 79], [255, 255, 255], [74, 222, 128], [255, 213, 79]];
+  const hs = fit(o.headline, 17 * SS, 1180);
+  const totalW = cv.textWidth(o.headline, hs);
+  let wx = 800 * SS - totalW / 2;
+  words.forEach((word, i) => {
+    const ww = cv.textWidth(word, hs);
+    cv.boldText(word, wx + ww / 2, 205 * SS, hs, wordCols[i % wordCols.length], [60, 8, 8]);
+    wx += ww + 6 * hs;
+  });
+  // Subtitle pill.
+  const sub = festive
+    ? "Wishing our learners, parents and staff a blessed festive season."
+    : "Wishing our learners, parents and staff a wonderful day.";
+  const ss2 = fit(sub, 5.2 * SS, 1050);
+  const subW = cv.textWidth(sub, ss2) + 70 * SS;
+  cv.roundRect(800 * SS - subW / 2, 345 * SS, subW, 62 * SS, 31 * SS, [255, 251, 235], 0.96);
+  cv.text(sub, 800 * SS, 362 * SS, ss2, [120, 53, 15]);
+  // School name + motto.
+  cv.boldText(school, 800 * SS, 452 * SS, fit(school, 7.5 * SS, 1250), [255, 247, 214], [60, 8, 8]);
+  const mottoText = motto || "ARISE AND SHINE THE SKY IS THE LIMIT";
+  cv.boldText(mottoText, 800 * SS, 545 * SS, fit(mottoText, 5.6 * SS, 1100), [255, 213, 79], [60, 8, 8]);
+  // Both portal domains in one maroon pill (main + Vercel alternative).
+  const domains = "kiwanja.briantech.eu.cc  -  Alternative: kiwanjandege.vercel.app";
+  const ds = fit(domains, 4.6 * SS, 1150);
+  const domW = cv.textWidth(domains, ds) + 80 * SS;
+  cv.roundRect(800 * SS - domW / 2, 632 * SS, domW, 58 * SS, 29 * SS, [88, 10, 18], 0.95);
+  cv.text(domains, 800 * SS, 649 * SS, ds, [255, 255, 255]);
   return encodePng(cv.downscale(SS));
 }
