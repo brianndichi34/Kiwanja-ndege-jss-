@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import { strToU8, zipSync } from "fflate";
-import { getSql, type Sql } from "@/lib/db";
+import { dbSource, getSql, type Sql } from "@/lib/db";
 import { emailFromHeader, withEmailFooter } from "@/lib/school/email-footer";
 import type { AppearancePalette, Assignment, AvailabilityLevel, Band, ClassConstraint, Decorated, Exam, Grade, Learner, LessonRelation, MailItem, Mark, MarkControl, Me, PathwayScores, Placement, Profile, ReportExtras, Role, StaffMember, Stream, Subject, SubjectConstraint, SubjectRemark, SubjectTeacherSlot, TeacherContract, TermAssessment, TermNote, TimetableAvailability, TimetableEntry, TimetablePeriod, TimetableRequirement, TimetableRoom, TimetableState, TimetableVersion, Workspace } from "@/lib/school/model";
 import { DEFAULT_APPEARANCE, isAdmin, buildBoards, decorate, can, canEditLearner, canEditMark, canManageTimetable } from "@/lib/school/model";
@@ -20,6 +20,7 @@ import { musicUpdateMode, musicUpdateQueries } from "@/lib/school/music-catalogs
 import type { MusicCatalogProvider, MusicCatalogResult } from "@/lib/school/music-catalogs/types";
 import { canActorAccess, normalizeRoleAccess, type RoleAccessPolicy } from "@/lib/school/role-access";
 import { DEFAULT_ADMISSION_NUMBER_SETTINGS, normalizeAdmissionNumberSettings, validateAdmissionNumberSettings, type AdmissionNumberSettings } from "@/lib/school/admission-number";
+import { limitMbToBytes, type DatabaseStorage } from "@/lib/school/database-storage";
 import { DEFAULT_WELCOME_DISPLAY, normalizeWelcomeDisplay, type WelcomeDisplayOptions } from "@/lib/school/welcome-display";
 import { applyDoubleRule, auditTimetable, distributionWithDoubleDay, generateTimetableDraft as buildTimetableDraft, isValidDistribution, parseDistribution, subtractLessonPeriods, type EngineAssignment, type EngineOptimizationProfile, type EnginePlacement, type EngineSubjectRule } from "@/lib/school/timetable-engine";
 
@@ -202,6 +203,42 @@ export const getAdmissionNumberSettings = createServerFn({ method: "GET" }).hand
   const sql = await getSql();
   const rows = await sql<{ prefix: string; include_year: boolean; number_digits: number }>`select prefix, include_year, number_digits from admission_number_settings where id = 1`;
   return normalizeAdmissionNumberSettings(rows[0] ? { prefix: rows[0].prefix, includeYear: rows[0].include_year, numberDigits: rows[0].number_digits } : DEFAULT_ADMISSION_NUMBER_SETTINGS);
+});
+
+export const getDatabaseStorage = createServerFn({ method: "GET" }).handler(async (): Promise<DatabaseStorage> => {
+  const me = await requireActor();
+  if (!isTrueSuper(me)) throw new Error("Only the super admin can view database storage.");
+  const sql = await getSql();
+  const [sizeRows, tableRows] = await Promise.all([
+    sql<{ bytes: number; tables: number }>`select pg_database_size(current_database())::bigint as bytes,
+      (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where c.relkind = 'r' and n.nspname = 'public') as tables`,
+    sql<{ name: string; total_bytes: number; table_bytes: number; index_bytes: number; estimated_rows: number }>`
+      select c.relname as name,
+        pg_total_relation_size(c.oid)::bigint as total_bytes,
+        pg_relation_size(c.oid)::bigint as table_bytes,
+        pg_indexes_size(c.oid)::bigint as index_bytes,
+        greatest(c.reltuples, 0)::bigint as estimated_rows
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where c.relkind = 'r' and n.nspname = 'public'
+      order by pg_total_relation_size(c.oid) desc limit 15`,
+  ]);
+  return {
+    provider: dbSource,
+    databaseBytes: Number(sizeRows[0]?.bytes ?? 0),
+    tableCount: Number(sizeRows[0]?.tables ?? 0),
+    tables: tableRows.map((row) => ({
+      name: row.name,
+      totalBytes: Number(row.total_bytes),
+      tableBytes: Number(row.table_bytes),
+      indexBytes: Number(row.index_bytes),
+      estimatedRows: Number(row.estimated_rows),
+    })),
+    // Optional plan limit, e.g. DATABASE_STORAGE_LIMIT_MB=500 in Vercel env.
+    // Never expose DATABASE_URL or any credential to the client.
+    limitBytes: limitMbToBytes(process.env.DATABASE_STORAGE_LIMIT_MB),
+    checkedAt: new Date().toISOString(),
+  };
 });
 
 export const saveAdmissionNumberSettings = createServerFn({ method: "POST" })
