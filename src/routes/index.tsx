@@ -55,7 +55,7 @@ function LoginPage() {
 
   useEffect(() => {
     if (welcome?.paragraphColoursEnabled === false) return;
-    const interval = Math.max(8, Math.min(30, welcome?.paragraphColourInterval ?? 8)) * 1000;
+    const interval = Math.max(4, Math.min(30, welcome?.paragraphColourInterval ?? 4)) * 1000;
     const timer = window.setInterval(() => { if (!document.hidden) setParagraphColourTick((tick) => tick + 1); }, interval);
     return () => window.clearInterval(timer);
   }, [welcome?.paragraphColoursEnabled, welcome?.paragraphColourInterval]);
@@ -63,7 +63,7 @@ function LoginPage() {
   useEffect(() => {
     if (!welcome || welcome.backgroundEnabled === false || welcome.backgroundMode !== "automatic") return;
     // Keep each palette visible long enough for the change to feel ambient rather than abrupt.
-    const timer = window.setInterval(() => setBackgroundColourTick((tick) => tick + 1), 20000);
+    const timer = window.setInterval(() => setBackgroundColourTick((tick) => tick + 1), 12000);
     return () => window.clearInterval(timer);
   }, [welcome?.backgroundMode, welcome?.backgroundEnabled]);
 
@@ -159,7 +159,7 @@ function LoginPage() {
         <div className={`welcome-ribbon-field ${welcomeDisplay.showRibbons ? "" : "hidden"}`} aria-hidden="true"><span className="welcome-ribbon welcome-ribbon-one" /><span className="welcome-ribbon welcome-ribbon-two" /><span className="welcome-ribbon welcome-ribbon-three" /><span className="welcome-ribbon welcome-ribbon-four" /><span className="welcome-ribbon-orb welcome-ribbon-orb-one" /><span className="welcome-ribbon-orb welcome-ribbon-orb-two" /></div>
         <div className="relative z-10 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-          <SchoolLogo src={welcome?.logoData || undefined} className="size-16" />
+          <SchoolLogo src={welcome?.logoData || undefined} className="size-16 welcome-logo-animated" />
           <p className="welcome-eyebrow text-xs tracking-[0.22em]" style={{ color: welcomeDisplay.eyebrowColor }}>JUNIOR SECONDARY</p>
           </div>
           <button type="button" className="welcome-display-switch" onClick={cycleWelcomeColour} title="Tap once to change welcome colours" aria-label="Change welcome page colours">

@@ -213,8 +213,10 @@ function PortalPage() {
     return (
       <main className="grid min-h-screen place-items-center bg-paper">
         <div className="text-center">
-          <SchoolLogo className="mx-auto size-16" />
-          <p className="mt-4 text-sm text-muted">Opening the school office…</p>
+          <SchoolLogo className="mx-auto size-20 welcome-logo-animated" />
+          <p className="mt-4 font-serif text-lg font-bold text-navy">Kiwanja Ndege JSS</p>
+          <p className="mt-1 text-sm text-muted" role="status">Opening the school office…</p>
+          <div className="kiwanja-loading-track" aria-hidden="true"><span /></div>
         </div>
       </main>
     );
@@ -348,7 +350,7 @@ function PortalPage() {
         <div className="portal-page-content px-4 py-6 lg:px-8">
           {error ? <p className="mb-4 rounded-md border border-bad/30 bg-card px-3 py-2 text-sm text-bad">{error}</p> : null}
           {notice ? <p className="mb-4 rounded-md border border-good/30 bg-card px-3 py-2 text-sm text-good">{notice}</p> : null}
-          <Suspense fallback={<p className="text-sm text-muted" role="status">Loading…</p>}>
+          <Suspense fallback={<div role="status"><p className="text-sm text-muted">Loading…</p><div className="kiwanja-loading-track" aria-hidden="true"><span /></div></div>}>
           {current === "home" ? <DashboardView {...gate} /> : null}
           {current === "calendar" ? <Suspense fallback={<p className="text-sm text-muted">Loading holidays and events calendar.</p>}><HolidayCalendar schoolName={ws.profile.name} motto={ws.profile.motto} /></Suspense> : null}
           {current === "learners" ? <LearnersView {...gate} /> : null}
