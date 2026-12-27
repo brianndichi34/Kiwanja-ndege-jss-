@@ -257,6 +257,7 @@ html[data-portal-accent-motion="off"] .portal-animated-background::before, html[
   color: #fff;
   background: #050916;
   animation: portal-intro-enter 500ms ease-out both;
+  pointer-events: none; /* login loads/tappable underneath; skip stays clickable */
 }
 .portal-intro::before,
 .portal-intro::after {
@@ -611,3 +612,15 @@ html[data-portal-motion="reduced"] .holiday-bg-tree,html[data-portal-motion="red
 /* QR scanned report: one light loading screen (no heavy blurred animation layers). */
 .portal-loading-light::before,.portal-loading-light::after{animation:none;filter:none;opacity:.35}
 @media (max-width:640px){.portal-loading-light::before,.portal-loading-light::after{display:none}}
+
+/* Restored visible Kiwanja login/loading animation: GPU transform/opacity only. */
+.portal-intro-skip { pointer-events: auto; }
+.portal-intro-logo { width: clamp(4.5rem, 18vw, 6.5rem); height: auto; aspect-ratio: 1; object-fit: contain; border-radius: 999px; background: #fff; padding: .35rem; margin: .4rem auto 0; box-shadow: 0 0 0 .35rem rgba(116,232,255,.18), 0 18px 45px rgba(0,0,0,.35); animation: kiwanja-logo-float 2.2s ease-in-out infinite alternate; will-change: transform, opacity; }
+.portal-intro-paused *, .portal-intro-paused::before, .portal-intro-paused::after { animation-play-state: paused !important; }
+.welcome-logo-animated { animation: kiwanja-logo-float 2.6s ease-in-out infinite alternate; will-change: transform, opacity; }
+.kiwanja-loading-track { width: min(16rem, 70vw); height: .45rem; margin: 1rem auto 0; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--color-navy) 14%, transparent); }
+.kiwanja-loading-track span { display: block; width: 42%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--color-navy), var(--color-brass), #35d8ff); animation: kiwanja-loading-slide 1.15s ease-in-out infinite; will-change: transform; }
+@keyframes kiwanja-logo-float { from { transform: translate3d(0, 3px, 0) scale(.97); opacity: .92; } to { transform: translate3d(0, -5px, 0) scale(1.04); opacity: 1; } }
+@keyframes kiwanja-loading-slide { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+@media (prefers-reduced-motion: reduce) { .portal-intro-logo, .welcome-logo-animated, .kiwanja-loading-track span { animation: none !important; } }
+html[data-portal-motion="reduced"] .welcome-logo-animated, html[data-portal-motion="reduced"] .kiwanja-loading-track span { animation: none !important; }
