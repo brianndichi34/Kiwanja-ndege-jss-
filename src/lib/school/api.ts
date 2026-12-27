@@ -20,7 +20,7 @@ import { musicUpdateMode, musicUpdateQueries } from "@/lib/school/music-catalogs
 import type { MusicCatalogProvider, MusicCatalogResult } from "@/lib/school/music-catalogs/types";
 import { canActorAccess, normalizeRoleAccess, type RoleAccessPolicy } from "@/lib/school/role-access";
 import { DEFAULT_ADMISSION_NUMBER_SETTINGS, normalizeAdmissionNumberSettings, validateAdmissionNumberSettings, type AdmissionNumberSettings } from "@/lib/school/admission-number";
-import { limitMbToBytes, type DatabaseStorage } from "@/lib/school/database-storage";
+import { DEFAULT_STORAGE_LIMIT_BYTES, freedBytes, limitMbToBytes, resolveStorageLimit, validateCleanupSelection, type DatabaseCleanupAnalysis, type DatabaseCleanupOptionId, type DatabaseCleanupPreviewItem, type DatabaseCleanupResult, type DatabaseStorage } from "@/lib/school/database-storage";
 import { DEFAULT_WELCOME_DISPLAY, normalizeWelcomeDisplay, type WelcomeDisplayOptions } from "@/lib/school/welcome-display";
 import { applyDoubleRule, auditTimetable, distributionWithDoubleDay, generateTimetableDraft as buildTimetableDraft, isValidDistribution, parseDistribution, subtractLessonPeriods, type EngineAssignment, type EngineOptimizationProfile, type EnginePlacement, type EngineSubjectRule } from "@/lib/school/timetable-engine";
 
@@ -209,7 +209,7 @@ export const getDatabaseStorage = createServerFn({ method: "GET" }).handler(asyn
   const me = await requireActor();
   if (!isTrueSuper(me)) throw new Error("Only the super admin can view database storage.");
   const sql = await getSql();
-  const [sizeRows, tableRows] = await Promise.all([
+  const [sizeRows, tableRows, limitRows] = await Promise.all([
     sql<{ bytes: number; tables: number }>`select pg_database_size(current_database())::bigint as bytes,
       (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace
        where c.relkind = 'r' and n.nspname = 'public') as tables`,
@@ -222,7 +222,10 @@ export const getDatabaseStorage = createServerFn({ method: "GET" }).handler(asyn
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where c.relkind = 'r' and n.nspname = 'public'
       order by pg_total_relation_size(c.oid) desc limit 15`,
+    sql<{ limit_mb: number | null }>`select limit_mb from database_storage_settings where id = 1`
+      .catch(() => [] as { limit_mb: number | null }[]),
   ]);
+  const limit = resolveStorageLimit(limitRows[0]?.limit_mb, process.env.DATABASE_STORAGE_LIMIT_MB);
   return {
     provider: dbSource,
     databaseBytes: Number(sizeRows[0]?.bytes ?? 0),
@@ -234,12 +237,205 @@ export const getDatabaseStorage = createServerFn({ method: "GET" }).handler(asyn
       indexBytes: Number(row.index_bytes),
       estimatedRows: Number(row.estimated_rows),
     })),
-    // Optional plan limit, e.g. DATABASE_STORAGE_LIMIT_MB=500 in Vercel env.
-    // Never expose DATABASE_URL or any credential to the client.
-    limitBytes: limitMbToBytes(process.env.DATABASE_STORAGE_LIMIT_MB),
+    // Saved limit wins, then DATABASE_STORAGE_LIMIT_MB env, then Neon Free
+    // default (1024 MB) so remaining space always shows. Never expose
+    // DATABASE_URL or any credential to the client.
+    limitBytes: limit.limitBytes,
+    limitSource: limit.limitSource,
+    defaultLimitBytes: DEFAULT_STORAGE_LIMIT_BYTES,
     checkedAt: new Date().toISOString(),
   };
 });
+
+export const saveDatabaseStorageLimit = createServerFn({ method: "POST" })
+  .validator((input: { limitMb: number }) => input)
+  .handler(async ({ data }) => {
+    const me = await requireActor();
+    if (!isTrueSuper(me)) throw new Error("Only the super admin can change the database storage limit.");
+    const limitMb = Math.round(Number(data?.limitMb));
+    if (!limitMbToBytes(limitMb) || limitMb > 1048576) throw new Error("Enter a plan limit between 1 and 1048576 MB.");
+    const sql = await getSql();
+    await sql`create table if not exists database_storage_settings (id smallint primary key check (id = 1), limit_mb integer check (limit_mb is null or (limit_mb >= 1 and limit_mb <= 1048576)), updated_by text, updated_at timestamptz not null default now())`;
+    await sql`insert into database_storage_settings (id, limit_mb, updated_by, updated_at) values (1, ${limitMb}, ${me.id}, now()) on conflict (id) do update set limit_mb=excluded.limit_mb, updated_by=excluded.updated_by, updated_at=now()`;
+    return { limitMb, limitBytes: limitMbToBytes(limitMb)!, limitSource: "saved" as const };
+  });
+
+
+// ---- Database compression / cleanup (Super Admin only) ----
+// Safety contract: only the allowlisted options below can run. Learners,
+// marks, users and other core school records are never deleted here.
+// Trimming office_backups snapshots needs a separate confirmation flag.
+type CleanupSql = Awaited<ReturnType<typeof getSql>>;
+
+async function cleanupTableExists(sql: CleanupSql, table: string): Promise<boolean> {
+  const rows = await sql<{ exists: boolean }>`select to_regclass(${`public.${table}`}) is not null as exists`;
+  return Boolean(rows[0]?.exists);
+}
+
+async function cleanupCount(sql: CleanupSql, table: string, query: string): Promise<{ rows: number; bytes: number }> {
+  if (!(await cleanupTableExists(sql, table))) return { rows: 0, bytes: 0 };
+  try {
+    const rows = await sql.query<{ rows: number; bytes: number }>(query);
+    return { rows: Number(rows[0]?.rows ?? 0), bytes: Number(rows[0]?.bytes ?? 0) };
+  } catch { return { rows: 0, bytes: 0 }; }
+}
+
+async function databaseBytesNow(sql: CleanupSql): Promise<number> {
+  const rows = await sql<{ bytes: number }>`select pg_database_size(current_database())::bigint as bytes`;
+  return Number(rows[0]?.bytes ?? 0);
+}
+
+async function cleanupPreview(sql: CleanupSql): Promise<DatabaseCleanupPreviewItem[]> {
+  const [mail, audit, holiday, deliveries, notifications, registrations, jobs, undo, snapshots, backups, payloads, indexes] = await Promise.all([
+    cleanupCount(sql, "mail_outbox", "select count(*)::bigint rows, coalesce(sum(octet_length(body)+octet_length(subject)),0)::bigint bytes from mail_outbox where created_at < now() - interval '90 days'"),
+    cleanupCount(sql, "school_audit_log", "select count(*)::bigint rows, coalesce(sum(octet_length(summary)+octet_length(action)),0)::bigint bytes from school_audit_log where created_at < now() - interval '365 days'"),
+    cleanupCount(sql, "holiday_wish_deliveries", "select count(*)::bigint rows, 0::bigint bytes from holiday_wish_deliveries where occasion_year < extract(year from now())::int"),
+    cleanupCount(sql, "notification_deliveries", "select count(*)::bigint rows, 0::bigint bytes from notification_deliveries where read_at is not null and read_at < now() - interval '90 days'"),
+    cleanupCount(sql, "notifications", "select count(*)::bigint rows, coalesce(sum(octet_length(body)+octet_length(title)),0)::bigint bytes from notifications n where n.created_at < now() - interval '180 days' and not exists (select 1 from notification_deliveries d where d.notification_id=n.id and d.read_at is null)"),
+    cleanupCount(sql, "parent_registration_requests", "select count(*)::bigint rows, 0::bigint bytes from parent_registration_requests where status in ('expired','rejected','email_failed') and created_at < now() - interval '30 days'"),
+    Promise.all([
+      cleanupCount(sql, "timetable_import_jobs", "select count(*)::bigint rows, coalesce(sum(octet_length(errors_json)),0)::bigint bytes from timetable_import_jobs where created_at < now() - interval '90 days'"),
+      cleanupCount(sql, "timetable_export_jobs", "select count(*)::bigint rows, 0::bigint bytes from timetable_export_jobs where created_at < now() - interval '90 days'"),
+      cleanupCount(sql, "timetable_optimization_runs", "select count(*)::bigint rows, 0::bigint bytes from timetable_optimization_runs where created_at < now() - interval '90 days'"),
+    ]).then((parts) => ({ rows: parts.reduce((a, b) => a + b.rows, 0), bytes: parts.reduce((a, b) => a + b.bytes, 0) })),
+    cleanupCount(sql, "timetable_undo_log", "select count(*)::bigint rows, coalesce(sum(octet_length(inverse_json)),0)::bigint bytes from timetable_undo_log where created_at < now() - interval '90 days'"),
+    cleanupCount(sql, "timetable_sync_snapshots", "select count(*)::bigint rows, coalesce(sum(octet_length(payload_json)),0)::bigint bytes from (select *, row_number() over (partition by year_id, term_id, source order by created_at desc) rn from timetable_sync_snapshots) s where rn > 5"),
+    cleanupCount(sql, "office_backups", "select count(*)::bigint rows, coalesce(sum(octet_length(payload)),0)::bigint bytes from (select *, row_number() over (partition by kind order by created_at desc) rn from office_backups) b where rn > 3"),
+    Promise.all([
+      cleanupCount(sql, "office_backups", "select count(*)::bigint rows, coalesce(sum(octet_length(payload) - octet_length((payload::jsonb)::text)),0)::bigint bytes from office_backups where payload ~ '^\\s*[\\{\\[]'"),
+      cleanupCount(sql, "timetable_versions", "select count(*)::bigint rows, coalesce(sum(octet_length(payload_json) - octet_length((payload_json::jsonb)::text)),0)::bigint bytes from timetable_versions where payload_json ~ '^\\s*[\\{\\[]'"),
+      cleanupCount(sql, "timetable_sync_snapshots", "select count(*)::bigint rows, coalesce(sum(octet_length(payload_json) - octet_length((payload_json::jsonb)::text)),0)::bigint bytes from timetable_sync_snapshots where payload_json ~ '^\\s*[\\{\\[]'"),
+    ]).then((parts) => ({ rows: parts.reduce((a, b) => a + b.rows, 0), bytes: Math.max(0, parts.reduce((a, b) => a + b.bytes, 0)) })),
+    cleanupCount(sql, "pg_stat_user_indexes", "select count(*)::bigint rows, coalesce(sum(pg_relation_size(indexrelid)),0)::bigint bytes from pg_stat_user_indexes where schemaname='public' and pg_relation_size(indexrelid) > 1048576"),
+  ]).catch(() => { throw new Error("Could not analyse database cleanup options."); });
+  const sum = (...parts: { rows: number; bytes: number }[]) => ({ rows: parts.reduce((a, b) => a + b.rows, 0), bytes: parts.reduce((a, b) => a + b.bytes, 0) });
+  const logs = sum(mail, audit, holiday);
+  const notifs = sum(deliveries, notifications);
+  const jobRows = sum(registrations, jobs, undo, snapshots);
+  return [
+    { id: "vacuum", rows: 0, estimatedBytes: 0, detail: "No rows deleted; reclaims dead-row space." },
+    { id: "logs", rows: logs.rows, estimatedBytes: logs.bytes, detail: `${mail.rows} mail, ${audit.rows} audit, ${holiday.rows} holiday delivery rows.` },
+    { id: "notifications", rows: notifs.rows, estimatedBytes: notifs.bytes, detail: `${deliveries.rows} read deliveries, ${notifications.rows} old notifications.` },
+    { id: "jobs", rows: jobRows.rows, estimatedBytes: jobRows.bytes, detail: `${registrations.rows} registrations, ${jobs.rows} timetable jobs, ${undo.rows} undo rows, ${snapshots.rows} extra snapshots.` },
+    { id: "minify", rows: payloads.rows, estimatedBytes: payloads.bytes, detail: "Estimated whitespace removed from JSON payloads (Postgres TOAST already compresses, so actual saving may be smaller)." },
+    { id: "backups", rows: backups.rows, estimatedBytes: backups.bytes, detail: "Snapshots beyond the latest 3 of each kind." },
+    { id: "reindex", rows: Math.min(indexes.rows, 10), estimatedBytes: indexes.bytes, detail: `${indexes.rows} indexes over 1 MB (largest 10 rebuilt).` },
+  ];
+}
+
+export const analyseDatabaseCleanup = createServerFn({ method: "GET" }).handler(async (): Promise<DatabaseCleanupAnalysis> => {
+  const me = await requireActor();
+  if (!isTrueSuper(me)) throw new Error("Only the super admin can analyse database compression.");
+  const sql = await getSql();
+  const [bytes, bloat, options] = await Promise.all([
+    databaseBytesNow(sql),
+    sql<{ name: string; total_bytes: number; toast_bytes: number; live_rows: number; dead_rows: number; last_vacuum: string | null; last_analyze: string | null }>`
+      select s.relname as name, pg_total_relation_size(s.relid)::bigint as total_bytes,
+        coalesce(pg_total_relation_size(c.reltoastrelid),0)::bigint as toast_bytes,
+        s.n_live_tup::bigint as live_rows, s.n_dead_tup::bigint as dead_rows,
+        greatest(s.last_vacuum, s.last_autovacuum)::text as last_vacuum,
+        greatest(s.last_analyze, s.last_autoanalyze)::text as last_analyze
+      from pg_stat_user_tables s join pg_class c on c.oid = s.relid
+      where s.schemaname = 'public'
+      order by s.n_dead_tup desc, pg_total_relation_size(s.relid) desc limit 10`.catch(() => []),
+    cleanupPreview(sql),
+  ]);
+  const largePayloads = (await Promise.all([
+    cleanupCount(sql, "office_backups", "select count(*)::bigint rows, coalesce(sum(octet_length(payload)),0)::bigint bytes from office_backups").then((v) => ({ label: "Database snapshots (office_backups.payload)", ...v })),
+    cleanupCount(sql, "timetable_versions", "select count(*)::bigint rows, coalesce(sum(octet_length(payload_json)),0)::bigint bytes from timetable_versions").then((v) => ({ label: "Timetable versions JSON", ...v })),
+    cleanupCount(sql, "school_profile", "select count(*)::bigint rows, coalesce(sum(octet_length(coalesce(logo_data,''))+octet_length(coalesce(link_logo_data,''))),0)::bigint bytes from school_profile").then((v) => ({ label: "Logo images stored as data URLs (re-upload smaller to shrink)", ...v })),
+  ])).filter((item) => item.bytes > 0);
+  return {
+    databaseBytes: bytes,
+    deadRows: bloat.reduce((total, row) => total + Number(row.dead_rows), 0),
+    bloatTables: bloat.map((row) => {
+      const live = Number(row.live_rows); const dead = Number(row.dead_rows);
+      return { name: row.name, totalBytes: Number(row.total_bytes), toastBytes: Number(row.toast_bytes), liveRows: live, deadRows: dead, deadPercent: live + dead ? Math.round((dead / (live + dead)) * 1000) / 10 : 0, lastVacuum: row.last_vacuum, lastAnalyze: row.last_analyze };
+    }),
+    largePayloads,
+    options,
+    checkedAt: new Date().toISOString(),
+  };
+});
+
+async function cleanupDelete(sql: CleanupSql, table: string, query: string): Promise<number> {
+  if (!(await cleanupTableExists(sql, table))) return 0;
+  const rows = await sql.query<{ id: string }>(query).catch(() => [] as { id: string }[]);
+  return rows.length;
+}
+
+export const runDatabaseCleanup = createServerFn({ method: "POST" })
+  .validator((input: { options: DatabaseCleanupOptionId[]; confirm: string; confirmBackups?: boolean }) => input)
+  .handler(async ({ data }): Promise<DatabaseCleanupResult> => {
+    const me = await requireActor();
+    if (!isTrueSuper(me)) throw new Error("Only the super admin can compress the database.");
+    if (data?.confirm !== "COMPRESS") throw new Error("Compression was not confirmed.");
+    const selected = validateCleanupSelection(data?.options, data?.confirmBackups);
+    const sql = await getSql();
+    const beforeBytes = await databaseBytesNow(sql);
+    const actions: DatabaseCleanupResult["actions"] = [];
+    const warnings: string[] = [];
+    // Deletions/minify first, vacuum/reindex last so freed space is reclaimed.
+    for (const id of selected.filter((option) => option !== "vacuum" && option !== "reindex")) {
+      let rows = 0; let detail = "";
+      if (id === "logs") {
+        rows += await cleanupDelete(sql, "mail_outbox", "delete from mail_outbox where created_at < now() - interval '90 days' returning id");
+        rows += await cleanupDelete(sql, "school_audit_log", "delete from school_audit_log where created_at < now() - interval '365 days' returning id");
+        if (await cleanupTableExists(sql, "holiday_wish_deliveries")) {
+          const deleted = await sql.query<{ user_id: string }>("delete from holiday_wish_deliveries where occasion_year < extract(year from now())::int returning user_id").catch(() => []);
+          rows += deleted.length;
+        }
+        detail = "Old mail/audit/holiday delivery logs cleared.";
+      } else if (id === "notifications") {
+        rows += await cleanupDelete(sql, "notification_deliveries", "delete from notification_deliveries where read_at is not null and read_at < now() - interval '90 days' returning id");
+        rows += await cleanupDelete(sql, "notifications", "delete from notifications n where n.created_at < now() - interval '180 days' and not exists (select 1 from notification_deliveries d where d.notification_id=n.id and d.read_at is null) returning n.id");
+        detail = "Old read notifications cleared; unread kept.";
+      } else if (id === "jobs") {
+        rows += await cleanupDelete(sql, "parent_registration_requests", "delete from parent_registration_requests where status in ('expired','rejected','email_failed') and created_at < now() - interval '30 days' returning id");
+        rows += await cleanupDelete(sql, "timetable_import_jobs", "delete from timetable_import_jobs where created_at < now() - interval '90 days' returning id");
+        rows += await cleanupDelete(sql, "timetable_export_jobs", "delete from timetable_export_jobs where created_at < now() - interval '90 days' returning id");
+        rows += await cleanupDelete(sql, "timetable_optimization_runs", "delete from timetable_optimization_runs where created_at < now() - interval '90 days' returning id");
+        rows += await cleanupDelete(sql, "timetable_undo_log", "delete from timetable_undo_log where created_at < now() - interval '90 days' returning id");
+        rows += await cleanupDelete(sql, "timetable_sync_snapshots", "delete from timetable_sync_snapshots where id in (select id from (select id, row_number() over (partition by year_id, term_id, source order by created_at desc) rn from timetable_sync_snapshots) s where rn > 5) returning id");
+        detail = "Expired registrations, old timetable jobs/undo and extra sync snapshots cleared.";
+      } else if (id === "minify") {
+        const updates: [string, string][] = [
+          ["office_backups", "update office_backups set payload=(payload::jsonb)::text where payload ~ '^\\s*[\\{\\[]' and octet_length(payload) > octet_length((payload::jsonb)::text) returning id"],
+          ["timetable_versions", "update timetable_versions set payload_json=(payload_json::jsonb)::text where payload_json ~ '^\\s*[\\{\\[]' and octet_length(payload_json) > octet_length((payload_json::jsonb)::text) returning id"],
+          ["timetable_sync_snapshots", "update timetable_sync_snapshots set payload_json=(payload_json::jsonb)::text where payload_json ~ '^\\s*[\\{\\[]' and octet_length(payload_json) > octet_length((payload_json::jsonb)::text) returning id"],
+          ["school_profile", "update school_profile set logo_data=regexp_replace(coalesce(logo_data,''),'\\s','','g'), link_logo_data=regexp_replace(coalesce(link_logo_data,''),'\\s','','g') where coalesce(logo_data,'') ~ '\\s' or coalesce(link_logo_data,'') ~ '\\s' returning id"],
+        ];
+        for (const [table, query] of updates) rows += await cleanupDelete(sql, table, query);
+        detail = "JSON payloads minified; content unchanged.";
+      } else if (id === "backups") {
+        rows += await cleanupDelete(sql, "office_backups", "delete from office_backups where id in (select id from (select id, row_number() over (partition by kind order by created_at desc) rn from office_backups) b where rn > 3) returning id");
+        detail = "Kept latest 3 snapshots of each kind.";
+      }
+      actions.push({ id, rows, detail });
+    }
+    if (selected.includes("reindex")) {
+      let rebuilt = 0;
+      const indexes = await sql<{ name: string }>`select indexrelname as name from pg_stat_user_indexes where schemaname='public' and pg_relation_size(indexrelid) > 1048576 order by pg_relation_size(indexrelid) desc limit 10`.catch(() => []);
+      for (const index of indexes) {
+        // Index names come from pg_stat (existing objects), quoted as identifiers.
+        const safe = `"${String(index.name).replaceAll('"', '""')}"`;
+        try { await sql.query(`reindex index concurrently public.${safe}`); rebuilt += 1; }
+        catch (error) { warnings.push(`Index ${index.name} skipped: ${error instanceof Error ? error.message : "reindex failed"}`); }
+      }
+      actions.push({ id: "reindex", rows: rebuilt, detail: `${rebuilt} large indexes rebuilt concurrently.` });
+    }
+    if (selected.includes("vacuum") || actions.some((action) => action.rows > 0)) {
+      try { await sql.query("vacuum (analyze)"); }
+      catch (error) { warnings.push(`VACUUM ANALYZE skipped: ${error instanceof Error ? error.message : "not permitted"}`); }
+      if (selected.includes("vacuum")) actions.push({ id: "vacuum", rows: 0, detail: "VACUUM ANALYZE completed (space becomes reusable; Neon file size may shrink later)." });
+    }
+    const afterBytes = await databaseBytesNow(sql);
+    const result: DatabaseCleanupResult = { beforeBytes, afterBytes, freedBytes: freedBytes(beforeBytes, afterBytes), actions, warnings, finishedAt: new Date().toISOString() };
+    await sql`insert into school_audit_log (id, actor_id, actor_name, actor_role, action, target_type, target_id, summary)
+      values (${newId("aud")}, ${me.id}, ${me.fullName}, ${me.role}, 'database_cleanup', 'database', '', ${`Options ${selected.join(",")}; freed ${result.freedBytes} bytes`})`
+      .catch(() => undefined);
+    return result;
+  });
 
 export const saveAdmissionNumberSettings = createServerFn({ method: "POST" })
   .validator((input: AdmissionNumberSettings) => input)
