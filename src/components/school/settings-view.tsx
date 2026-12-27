@@ -435,7 +435,7 @@ function WelcomePageCard({ flash, refresh, onWelcomeChange }: Pick<Gate, "flash"
       const finalTracks = tracks.length ? tracks : (form.musicUrl && !form.musicUrl.startsWith("{") ? [{ title: "Selected audio", genre: musicGenre, url: form.musicUrl }] : []);
       const musicUrl = automaticMusic ? JSON.stringify({ kind: "kiwanja-auto-music", genre: musicGenre, options: musicOptions }) : finalTracks.length ? JSON.stringify({ kind: "kiwanja-playlist", genre: musicGenre, tracks: finalTracks, options: musicOptions }) : (form.musicUrl.startsWith("{") ? "" : form.musicUrl);
       await saveWelcomePage({ data: { ...form, musicUrl } });
-      const latest = await getWelcomePage();
+      const latest = await getWelcomePage(true);
       window.dispatchEvent(new CustomEvent("kiwanja-download-settings", { detail: { enabled: latest.display?.downloadOverlayEnabled !== false } }));
       onWelcomeChange?.({ enabled: Boolean(latest.musicEnabled), url: latest.musicUrl || "" });
       flash("Welcome design and music settings saved for the whole school.");

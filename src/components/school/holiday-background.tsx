@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { nairobiDateISO } from "@/lib/school/holiday-wishes";
-import { holidayThemeFor, type HolidayTheme } from "@/lib/school/holiday-theme";
+import { holidayAnimationActive, holidayThemeFor, msUntilHolidayAnimationBoundary, nairobiMinutes, type HolidayTheme } from "@/lib/school/holiday-theme";
 import { getHolidayBackgroundSetting } from "@/lib/school/holiday-wishes-server";
 // Automatic holiday background: detects the season/holiday and decorates the
 // whole portal (login included) — garland lights, falling motif particles,
@@ -77,7 +77,7 @@ const GLYPHS: Record<HolidayTheme["motif"], string[]> = {
   snow: ["❄", "✻", "•"], fireworks: ["✦", "✧", "•"], hearts: ["♥", "❤", "•"],
   leaves: ["🍃", "•", "✿"], stars: ["✦", "✧", "•"], confetti: ["✦", "•", "✿"], crescent: ["☾", "✦", "•"],
 };
-const PARTICLES = Array.from({ length: 14 }, (_, i) => ({
+const PARTICLES = Array.from({ length: 6 }, (_, i) => ({
   left: (i * 37.7) % 100, size: 10 + ((i * 13) % 16), delay: -((i * 1.7) % 14),
   duration: 9 + ((i * 7) % 9), drift: ((i * 29) % 60) - 30, opacity: 0.35 + ((i * 11) % 50) / 100,
 }));
@@ -85,6 +85,20 @@ export function HolidayBackground() {
   const [theme, setTheme] = useState<HolidayTheme | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [animated, setAnimated] = useState(false);
+  // Auto-stop: re-evaluate at 06:00 / 22:00 / midnight Nairobi so motion
+  // ends at the set time and at the end of the holiday day, never endless.
+  useEffect(() => {
+    let timer = 0;
+    const evaluate = () => {
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        || document.documentElement.dataset.portalMotion === "reduced";
+      setAnimated(holidayAnimationActive(nairobiDateISO(), nairobiMinutes(), reduced));
+      timer = window.setTimeout(evaluate, msUntilHolidayAnimationBoundary());
+    };
+    evaluate();
+    return () => window.clearTimeout(timer);
+  }, []);
   useEffect(() => {
     const today = nairobiDateISO();
     const t = holidayThemeFor(today);
@@ -110,13 +124,26 @@ export function HolidayBackground() {
   }, []);
   if (!theme) return null;
   const glyphs = GLYPHS[theme.motif];
+  if (!animated || paused) {
+    return !dismissed ? (
+      <div className="holiday-bg" aria-hidden="true" style={{ ["--holiday-a" as string]: theme.colors[0], ["--holiday-b" as string]: theme.colors[1] }}>
+        <div className="holiday-bg-ribbon" role="status">
+          <span><strong>{theme.greeting}</strong><small>{theme.sub}</small></span>
+          <button type="button" aria-label="Hide holiday greeting for today" onClick={() => {
+            setDismissed(true);
+            try { localStorage.setItem(`kiwanja-holiday-bg-dismissed-${nairobiDateISO()}`, "1"); } catch { /* ignore */ }
+          }}>×</button>
+        </div>
+      </div>
+    ) : null;
+  }
   return (
     <div ref={rootRef} className={`holiday-bg${paused ? " holiday-bg-paused" : ""}`} aria-hidden="true" style={{ ["--holiday-a" as string]: theme.colors[0], ["--holiday-b" as string]: theme.colors[1] }}>
-      <div className="holiday-bg-garland">{Array.from({ length: 16 }, (_, i) => <span key={i} style={{ animationDelay: `${(i % 7) * 0.28}s` }} />)}</div>
+      <div className="holiday-bg-garland">{Array.from({ length: 10 }, (_, i) => <span key={i} style={{ animationDelay: `${(i % 7) * 0.28}s` }} />)}</div>
       <div className="holiday-bg-flow" aria-hidden="true">
         {[0, 1, 2, 3].map((col) => (
           <span key={col} className="holiday-bg-flow-col" style={{ left: `${[2, 24, 72, 94][col]}%`, animationDuration: `${26 + col * 7}s`, animationDelay: `${-col * 9}s` }}>
-            {Array.from({ length: 3 }, (_, r) => theme.flow.map((line, li) => <em key={`${r}-${li}`}>{theme.emoji} {line} {theme.emoji}</em>))}
+            {Array.from({ length: 2 }, (_, r) => theme.flow.map((line, li) => <em key={`${r}-${li}`}>{theme.emoji} {line} {theme.emoji}</em>))}
           </span>
         ))}
       </div>

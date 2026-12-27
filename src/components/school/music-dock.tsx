@@ -72,7 +72,7 @@ export function StaffMusicDock({ url, options: rawOptions }: { url: string; opti
     }).catch((reason) => {
       if (!cancelled) setAutoError(reason instanceof Error ? reason.message : "Automatic music search could not be completed.");
     }).finally(() => { if (!cancelled) setAutoLoading(false); });
-    const timer = window.setInterval(() => { searchAutomaticMusic({ data: { genre: saved.genre } }).then((results: MusicCatalogResult[]) => { if (!cancelled && results.length) setAutoTracks(results.map((track) => ({ title: `${track.title}${track.artist ? ` — ${track.artist}` : ""}`, genre: saved.genre, url: track.playbackUrl, credit: track.credit, sourcePageUrl: track.sourcePageUrl, licenseName: track.licenseName, licenseUrl: track.licenseUrl }))); }).catch(() => {}); }, 30 * 60 * 1000);
+    const timer = window.setInterval(() => { if (document.hidden) return; searchAutomaticMusic({ data: { genre: saved.genre } }).then((results: MusicCatalogResult[]) => { if (!cancelled && results.length) setAutoTracks(results.map((track) => ({ title: `${track.title}${track.artist ? ` — ${track.artist}` : ""}`, genre: saved.genre, url: track.playbackUrl, credit: track.credit, sourcePageUrl: track.sourcePageUrl, licenseName: track.licenseName, licenseUrl: track.licenseUrl }))); }).catch(() => {}); }, 30 * 60 * 1000);
     return () => { cancelled = true; window.clearInterval(timer); };
   }, [saved.autoSearch, saved.genre]);
 

@@ -78,7 +78,7 @@ export function PortalIntro() {
   const [variation, setVariation] = useState<IntroVariation>(VARIATIONS[0]);
   // Start visible on the first paint. This covers the portal's async workspace
   // fallback so visitors see the selected introduction instead of a brief logo-only screen.
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(false);
   const [progress, setProgress] = useState(0);
   const [message, setMessage] = useState("Initializing School Portal...");
   const [skipEnabled, setSkipEnabled] = useState(true);
@@ -99,7 +99,7 @@ export function PortalIntro() {
       }
 
       const chosen = selectedVariation(config.variation);
-      const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 900 : config.durationMs;
+      const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 900 : Math.min(config.durationMs, 2400);
       const startedAt = performance.now();
       const messages = [
         [0, "Initializing School Portal..."],
@@ -113,8 +113,11 @@ export function PortalIntro() {
       setSkipEnabled(config.skipEnabled);
       setVisible(true);
 
+      let lastPaint = 0;
       const tick = (now: number) => {
         const nextProgress = Math.min(100, ((now - startedAt) / duration) * 100);
+        if (now - lastPaint < 120 && nextProgress < 100) { frame = requestAnimationFrame(tick); return; }
+        lastPaint = now;
         setProgress(nextProgress);
         const nextMessage = [...messages].reverse().find(([threshold]) => nextProgress >= threshold)?.[1];
         if (nextMessage) setMessage(nextMessage);
