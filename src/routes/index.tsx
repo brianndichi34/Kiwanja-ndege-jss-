@@ -1,12 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { importWithChunkRecovery } from "@/lib/chunk-recovery";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { SchoolLogo } from "@/components/school/logo";
-const PublicReport = lazy(() => import("@/components/school/public-report").then((m) => ({ default: m.PublicReport })));
+const PublicReport = lazy(() => importWithChunkRecovery(() => import("@/components/school/public-report").then((m) => ({ default: m.PublicReport }))));
 import { btnClass, errText, inputClass } from "@/components/school/gate";
 import { changePassword, getWelcomePage, hasSession, invalidateWelcomePageCache, login, loginAsParent, portalStatus } from "@/lib/school/api";
 import { applyDisplayPreferences, DEFAULT_DISPLAY_PREFERENCES, DISPLAY_PALETTES, readDisplayPreferences, saveDisplayPreferences, type LocalDisplayPreferences } from "@/lib/school/display";
 import { DEFAULT_WELCOME_DISPLAY, hexToRgba, normalizeWelcomeDisplay, type WelcomeDisplayOptions } from "@/lib/school/welcome-display";
-const ParentRegistration = lazy(() => import("@/components/school/parent-registration").then((m) => ({ default: m.ParentRegistration })));
+const ParentRegistration = lazy(() => importWithChunkRecovery(() => import("@/components/school/parent-registration").then((m) => ({ default: m.ParentRegistration }))));
 
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>) => {

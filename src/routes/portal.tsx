@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { importWithChunkRecovery, isChunkLoadError, recoverFromStaleChunk } from "@/lib/chunk-recovery";
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bell, Menu, Palette, SlidersHorizontal, X } from "lucide-react";
 import { SchoolLogo } from "@/components/school/logo";
@@ -9,23 +10,23 @@ import { canActorAccess } from "@/lib/school/role-access";
 import { portalPreloadOrder } from "@/lib/school/portal-preload";
 import { applyDisplayPreferences, DEFAULT_DISPLAY_PREFERENCES, DISPLAY_PALETTES, readDisplayPreferences, saveDisplayPreferences, type LocalDisplayPreferences } from "@/lib/school/display";
 
-const AnalysisView = lazy(() => import("@/components/school/analysis-view").then((x) => ({ default: x.AnalysisView })));
-const DashboardView = lazy(() => import("@/components/school/dashboard-view").then((x) => ({ default: x.DashboardView })));
-const LearnersView = lazy(() => import("@/components/school/learners-view").then((x) => ({ default: x.LearnersView })));
-const MailView = lazy(() => import("@/components/school/mail-view").then((x) => ({ default: x.MailView })));
-const MarklistsView = lazy(() => import("@/components/school/marklists-view").then((x) => ({ default: x.MarklistsView })));
-const MarksView = lazy(() => import("@/components/school/marks-view").then((x) => ({ default: x.MarksView })));
-const ReportsView = lazy(() => import("@/components/school/reports-view").then((x) => ({ default: x.ReportsView })));
-const ResultsView = lazy(() => import("@/components/school/results-view").then((x) => ({ default: x.ResultsView })));
-const SettingsView = lazy(() => import("@/components/school/settings-view").then((x) => ({ default: x.SettingsView })));
-const StaffView = lazy(() => import("@/components/school/staff-view").then((x) => ({ default: x.StaffView })));
-const TimetableView = lazy(() => import("@/components/school/timetable-view").then((x) => ({ default: x.TimetableView })));
-const SchoolServicesView = lazy(() => import("@/components/school/school-services-view").then((x) => ({ default: x.SchoolServicesView })));
-const ParentFeedbackView = lazy(() => import("@/components/school/parent-feedback-view").then((x) => ({ default: x.ParentFeedbackView })));
-const NotificationsView = lazy(() => import("@/components/school/notifications-view").then((x) => ({ default: x.NotificationsView })));
-const StudentsProgressView = lazy(() => import("@/components/school/students-progress-view").then((x) => ({ default: x.StudentsProgressView })));
-const StaffMusicDock = lazy(() => import("@/components/school/music-dock").then((x) => ({ default: x.StaffMusicDock })));
-const HolidayCalendar = lazy(() => import("@/components/school/holiday-calendar").then((m) => ({ default: m.HolidayCalendar })));
+const AnalysisView = lazy(() => importWithChunkRecovery(() => import("@/components/school/analysis-view").then((x) => ({ default: x.AnalysisView }))));
+const DashboardView = lazy(() => importWithChunkRecovery(() => import("@/components/school/dashboard-view").then((x) => ({ default: x.DashboardView }))));
+const LearnersView = lazy(() => importWithChunkRecovery(() => import("@/components/school/learners-view").then((x) => ({ default: x.LearnersView }))));
+const MailView = lazy(() => importWithChunkRecovery(() => import("@/components/school/mail-view").then((x) => ({ default: x.MailView }))));
+const MarklistsView = lazy(() => importWithChunkRecovery(() => import("@/components/school/marklists-view").then((x) => ({ default: x.MarklistsView }))));
+const MarksView = lazy(() => importWithChunkRecovery(() => import("@/components/school/marks-view").then((x) => ({ default: x.MarksView }))));
+const ReportsView = lazy(() => importWithChunkRecovery(() => import("@/components/school/reports-view").then((x) => ({ default: x.ReportsView }))));
+const ResultsView = lazy(() => importWithChunkRecovery(() => import("@/components/school/results-view").then((x) => ({ default: x.ResultsView }))));
+const SettingsView = lazy(() => importWithChunkRecovery(() => import("@/components/school/settings-view").then((x) => ({ default: x.SettingsView }))));
+const StaffView = lazy(() => importWithChunkRecovery(() => import("@/components/school/staff-view").then((x) => ({ default: x.StaffView }))));
+const TimetableView = lazy(() => importWithChunkRecovery(() => import("@/components/school/timetable-view").then((x) => ({ default: x.TimetableView }))));
+const SchoolServicesView = lazy(() => importWithChunkRecovery(() => import("@/components/school/school-services-view").then((x) => ({ default: x.SchoolServicesView }))));
+const ParentFeedbackView = lazy(() => importWithChunkRecovery(() => import("@/components/school/parent-feedback-view").then((x) => ({ default: x.ParentFeedbackView }))));
+const NotificationsView = lazy(() => importWithChunkRecovery(() => import("@/components/school/notifications-view").then((x) => ({ default: x.NotificationsView }))));
+const StudentsProgressView = lazy(() => importWithChunkRecovery(() => import("@/components/school/students-progress-view").then((x) => ({ default: x.StudentsProgressView }))));
+const StaffMusicDock = lazy(() => importWithChunkRecovery(() => import("@/components/school/music-dock").then((x) => ({ default: x.StaffMusicDock }))));
+const HolidayCalendar = lazy(() => importWithChunkRecovery(() => import("@/components/school/holiday-calendar").then((m) => ({ default: m.HolidayCalendar }))));
 const VIEW_PRELOAD: Record<string, () => Promise<unknown>> = {
   home: () => import("@/components/school/dashboard-view"), learners: () => import("@/components/school/learners-view"),
   marks: () => import("@/components/school/marks-view"), analysis: () => import("@/components/school/analysis-view"),
@@ -59,7 +60,7 @@ const preloadedViews = new Set<string>();
 function preloadView(item: string) {
   if (preloadedViews.has(item)) return;
   preloadedViews.add(item);
-  void VIEW_PRELOAD[item]?.().catch(() => preloadedViews.delete(item));
+  void VIEW_PRELOAD[item]?.().catch((error) => { preloadedViews.delete(item); if (isChunkLoadError(error)) recoverFromStaleChunk(); });
 }
 const ViewSkeleton = memo(function ViewSkeleton({ label }: { label: string }) {
   return <div className="portal-view-skeleton" role="status" aria-label={`Opening ${label}`}>

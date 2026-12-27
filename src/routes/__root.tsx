@@ -1,10 +1,11 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { importWithChunkRecovery } from "@/lib/chunk-recovery";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { PortalIntro } from "@/components/school/portal-intro";
-const DownloadOverlay = lazy(() => import("@/components/school/download-overlay").then((m) => ({ default: m.DownloadOverlay })));
-const HolidayBackground = lazy(() => import("@/components/school/holiday-background").then((m) => ({ default: m.HolidayBackground })));
+const DownloadOverlay = lazy(() => importWithChunkRecovery(() => import("@/components/school/download-overlay").then((m) => ({ default: m.DownloadOverlay }))));
+const HolidayBackground = lazy(() => importWithChunkRecovery(() => import("@/components/school/holiday-background").then((m) => ({ default: m.HolidayBackground }))));
 import { getWelcomePage } from "@/lib/school/api";
 import { applyDisplayPreferences, readDisplayPreferences } from "@/lib/school/display";
 import appCss from "../styles.css?url";
