@@ -13,6 +13,7 @@ import { DEFAULT_MUSIC_OPTIONS, formatPlaylistText, normalizeMusicOptions, parse
 import { MusicStudioCard } from "@/components/school/music-studio";
 import { PlaylistManagerCard } from "@/components/school/playlist-manager";
 import { AdminAutomationCards } from "@/components/school/admin-automation-cards";
+import { DatabaseStorageCard } from "@/components/school/database-storage-card";
 import { HolidayWishesCard } from "@/components/school/holiday-wishes-card";
 import { saveBlobDownload } from "@/lib/school/download-file";
 import { SchoolLogo } from "@/components/school/logo";
@@ -50,6 +51,7 @@ saveBlobDownload(blob, isZip ? `kiwanja-school-backup-${dateStamp}.zip` : jsonNa
         <div className="mt-3 flex flex-wrap items-end gap-3"><label className="block text-sm font-semibold">Backup file format<select className={inputClass + " mt-1"} value={manualBackupFormat} onChange={(event) => setManualBackupFormat(event.target.value as "zip" | "json")}><option value="zip">ZIP (compressed, default)</option><option value="json">JSON (plain alternative)</option></select></label><button className={btnClass} type="button" onClick={() => void downloadManualBackup()}>Download {manualBackupFormat.toUpperCase()} backup</button></div>
         {ws.me.role === "super_admin" ? <RestoreBackupPanel flash={flash} refresh={refresh} /> : null}
       </section> : null}
+      {ws.me.role === "super_admin" ? <DatabaseStorageCard flash={flash} /> : null}
       {ws.me.role === "super_admin" ? <RoleAccessCard ws={ws} flash={flash} refresh={refresh} /> : null}
       {ws.me.role === "super_admin" ? <PlaylistManagerCard flash={flash} /> : null}
       {(ws.me.role === "super_admin" || ws.me.isDeputy) ? <ParentContactAccessCard flash={flash} /> : null}
