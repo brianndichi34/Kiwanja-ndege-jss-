@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getWelcomePage } from "@/lib/school/api";
+import { introDurationMs } from "@/lib/school/intro-animation";
 
 const INTRO_SEEN_KEY = "kiwanja-ndege-portal-intro-seen-v1";
 const INTRO_DURATION = 5200;
@@ -76,67 +77,63 @@ export function PortalIntro() {
   // Keep the server-rendered first frame deterministic; the configured/random
   // variation is selected once the client has loaded the welcome settings.
   const [variation, setVariation] = useState<IntroVariation>(VARIATIONS[0]);
-  // Start visible on the first paint. This covers the portal's async workspace
-  // fallback so visitors see the selected introduction instead of a brief logo-only screen.
-  const [visible, setVisible] = useState(false);
+  // Visible from the very first paint (login loads underneath, non-blocking).
+  // The previous perf change hid it until settings loaded and skipped it
+  // entirely once seen, so it looked removed.
+  const [visible, setVisible] = useState(true);
+  const [paused, setPaused] = useState(false);
   const [progress, setProgress] = useState(0);
   const [message, setMessage] = useState("Initializing School Portal...");
   const [skipEnabled, setSkipEnabled] = useState(true);
   const [storageKey, setStorageKey] = useState(`${INTRO_SEEN_KEY}-${DEFAULT_CONFIG.revision}`);
   const dismissedRef = useRef(false);
+  const storageKeyRef = useRef(`${INTRO_SEEN_KEY}-${DEFAULT_CONFIG.revision}`);
 
   useEffect(() => {
     let cancelled = false;
     let frame = 0;
-    let timer = 0;
-
-    const begin = (config: IntroConfig) => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let duration = introDurationMs({ reducedMotion: reduced });
+    let elapsed = 0;
+    let last = performance.now();
+    let lastPaint = 0;
+    const messages = [
+      [0, "Initializing School Portal..."],
+      [34, "Preparing Your Login Environment..."],
+      [72, "Aligning the school day..."],
+      [96, "Loading Complete."],
+    ] as const;
+    const finish = () => { if (!cancelled) { rememberIntro(storageKeyRef.current); setProgress(100); setVisible(false); } };
+    const tick = (now: number) => {
       if (cancelled || dismissedRef.current) return;
-      const key = `${INTRO_SEEN_KEY}-${config.revision}`;
-      if (!config.enabled || (config.repeatMode === "once" && hasSeenIntro(key))) {
-        setVisible(false);
-        return;
-      }
-
-      const chosen = selectedVariation(config.variation);
-      const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 900 : Math.min(config.durationMs, 2400);
-      const startedAt = performance.now();
-      const messages = [
-        [0, "Initializing School Portal..."],
-        [34, "Preparing Your Login Environment..."],
-        [72, "Aligning the school day..."],
-        [96, "Loading Complete."],
-      ] as const;
-
-      setVariation(chosen);
-      setStorageKey(key);
-      setSkipEnabled(config.skipEnabled);
-      setVisible(true);
-
-      let lastPaint = 0;
-      const tick = (now: number) => {
-        const nextProgress = Math.min(100, ((now - startedAt) / duration) * 100);
-        if (now - lastPaint < 120 && nextProgress < 100) { frame = requestAnimationFrame(tick); return; }
+      if (!document.hidden) elapsed += now - last;
+      last = now;
+      const nextProgress = Math.min(100, (elapsed / duration) * 100);
+      if (now - lastPaint >= 100 || nextProgress >= 100) {
         lastPaint = now;
         setProgress(nextProgress);
-        const nextMessage = [...messages].reverse().find(([threshold]) => nextProgress >= threshold)?.[1];
+        const nextMessage = [...messages].reverse().find(([t]) => nextProgress >= t)?.[1];
         if (nextMessage) setMessage(nextMessage);
-        if (nextProgress < 100 && !cancelled) frame = requestAnimationFrame(tick);
-      };
-
+      }
+      if (elapsed >= duration + 150) { finish(); return; }
       frame = requestAnimationFrame(tick);
-      timer = window.setTimeout(() => {
-        rememberIntro(key);
-        setVisible(false);
-      }, duration + 180);
     };
-
-    getWelcomePage().then((data) => begin(normalizeConfig(data))).catch(() => begin(DEFAULT_CONFIG));
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
-    };
+    frame = requestAnimationFrame(tick);
+    const onVisibility = () => { setPaused(document.hidden); last = performance.now(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    // Settings load in parallel; they only tune variation/skip/duration.
+    getWelcomePage().then((data) => {
+      if (cancelled || dismissedRef.current) return;
+      const config = normalizeConfig(data);
+      if (!config.enabled) { setVisible(false); return; }
+      const key = `${INTRO_SEEN_KEY}-${config.revision}`;
+      storageKeyRef.current = key;
+      setStorageKey(key);
+      setVariation(selectedVariation(config.variation));
+      setSkipEnabled(config.skipEnabled);
+      duration = introDurationMs({ configuredMs: config.durationMs, repeatMode: config.repeatMode, seen: hasSeenIntro(key), reducedMotion: reduced });
+    }).catch(() => undefined);
+    return () => { cancelled = true; cancelAnimationFrame(frame); document.removeEventListener("visibilitychange", onVisibility); };
   }, []);
 
   function continueToLogin() {
@@ -148,7 +145,7 @@ export function PortalIntro() {
   if (!visible) return null;
 
   return (
-    <div className="portal-intro" data-variation={variation.id} role="dialog" aria-modal="true" aria-label="Loading Kiwanja Ndege JSS portal">
+    <div className={`portal-intro${paused ? " portal-intro-paused" : ""}`} data-variation={variation.id} role="status" aria-label="Loading Kiwanja Ndege JSS portal">
       <div className="portal-intro-stars" aria-hidden="true">
         {Array.from({ length: 16 }, (_, index) => <i key={index} style={{
           "--star-index": index,
@@ -164,6 +161,7 @@ export function PortalIntro() {
       <div className="portal-intro-beams" aria-hidden="true" />
       <div className="portal-intro-content">
         <p className="portal-intro-kicker">KIWANJA NDEGE PORTAL</p>
+        <img className="portal-intro-logo" src="/logo.png" alt="Kiwanja Ndege Junior Secondary School logo" />
         <div className="portal-intro-monogram" aria-label="KNJ">
           <span className="portal-intro-monogram-glow" aria-hidden="true" />
           <strong>KNJ</strong>
