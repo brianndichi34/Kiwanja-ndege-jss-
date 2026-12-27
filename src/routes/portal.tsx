@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Bell, Menu, Palette, SlidersHorizontal, X } from "lucide-react";
 import { SchoolLogo } from "@/components/school/logo";
-import { getNotificationUnreadCount, getStaffMusic, getWelcomePage, getWorkspace, logout } from "@/lib/school/api";
+import { getNotificationUnreadCount, getStaffMusic, getWelcomePage, getWorkspace, invalidateWelcomePageCache, logout } from "@/lib/school/api";
 import { visibleViews, type Workspace } from "@/lib/school/model";
 import { parseMusicSetting, type MusicOptions } from "@/lib/school/music";
 import { canActorAccess } from "@/lib/school/role-access";
@@ -78,9 +78,11 @@ function PortalPage() {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [notificationPopupCount, setNotificationPopupCount] = useState<number | null>(null);
 
+  const refreshInFlight = useRef<Promise<void> | null>(null);
   const refresh = useCallback(async () => {
-    const next = await getWorkspace();
-    setWs(next);
+    if (refreshInFlight.current) return refreshInFlight.current;
+    refreshInFlight.current = getWorkspace().then(setWs).finally(() => { refreshInFlight.current = null; });
+    return refreshInFlight.current;
   }, []);
 
   useEffect(() => {
@@ -94,8 +96,10 @@ function PortalPage() {
       else return getWelcomePage().then((fallback) => applyMusic(Boolean(fallback.musicEnabled), fallback.musicUrl || ""));
     }).catch(() => getWelcomePage().then((fallback) => applyMusic(Boolean(fallback.musicEnabled), fallback.musicUrl || "")).catch(() => undefined));
     void loadMusic();
-    const interval = window.setInterval(() => { if (document.visibilityState === "visible") void loadMusic(); }, 300_000);
-    const handleVisibility = () => { if (document.visibilityState === "visible") void loadMusic(); };
+    let lastMusicLoad = Date.now();
+    const loadMusicThrottled = () => { if (Date.now() - lastMusicLoad < 300_000) return; lastMusicLoad = Date.now(); void loadMusic(); };
+    const interval = window.setInterval(() => { if (document.visibilityState === "visible") loadMusicThrottled(); }, 900_000);
+    const handleVisibility = () => { if (document.visibilityState === "visible") loadMusicThrottled(); };
     document.addEventListener("visibilitychange", handleVisibility);
     return () => { window.clearInterval(interval); document.removeEventListener("visibilitychange", handleVisibility); };
   }, [refresh, navigate]);
@@ -116,7 +120,7 @@ function PortalPage() {
         saveDisplayPreferences(updated);
         return updated;
       });
-    }, 30_000);
+    }, 60_000);
     return () => window.clearInterval(timer);
   }, [display.automaticColourChange]);
 
@@ -141,9 +145,11 @@ function PortalPage() {
       } catch { /* Keep the portal usable if a background count check fails. */ }
     };
     void loadUnread();
-    const refreshOnFocus = () => { void loadUnread(); };
-    const refreshWhenOnline = () => { void loadUnread(); };
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") void loadUnread(); }, 60_000);
+    let lastUnreadLoad = Date.now();
+    const loadUnreadThrottled = () => { if (Date.now() - lastUnreadLoad < 30_000) return; lastUnreadLoad = Date.now(); void loadUnread(); };
+    const refreshOnFocus = () => { loadUnreadThrottled(); };
+    const refreshWhenOnline = () => { loadUnreadThrottled(); };
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible") loadUnreadThrottled(); }, 120_000);
     window.addEventListener("focus", refreshOnFocus);
     window.addEventListener("online", refreshWhenOnline);
     return () => {
@@ -261,7 +267,7 @@ function PortalPage() {
             className="mt-3 text-sm font-semibold text-brass-soft"
             type="button"
             onClick={async () => {
-              await logout();
+              await logout(); invalidateWelcomePageCache();
               navigate({ to: "/", search: { c: undefined } });
             }}
           >
@@ -362,7 +368,7 @@ function PortalPage() {
           </Suspense>
         </div>
       </div>
-      {ws.me.active && canActorAccess(ws.roleAccess, ws.me.role, "music", "view") ? <Suspense fallback={null}><StaffMusicDock url={staffMusic.enabled ? staffMusic.url : ""} options={staffMusic.options || {}} /></Suspense> : null}
+      {ws.me.active && staffMusic.enabled && staffMusic.url && canActorAccess(ws.roleAccess, ws.me.role, "music", "view") ? <Suspense fallback={null}><StaffMusicDock url={staffMusic.url} options={staffMusic.options || {}} /></Suspense> : null}
     </div>
   );
 }

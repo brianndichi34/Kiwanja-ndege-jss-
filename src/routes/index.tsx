@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { SchoolLogo } from "@/components/school/logo";
 const PublicReport = lazy(() => import("@/components/school/public-report").then((m) => ({ default: m.PublicReport })));
 import { btnClass, errText, inputClass } from "@/components/school/gate";
-import { changePassword, getWorkspace, getWelcomePage, login, loginAsParent, portalStatus } from "@/lib/school/api";
+import { changePassword, getWelcomePage, hasSession, invalidateWelcomePageCache, login, loginAsParent, portalStatus } from "@/lib/school/api";
 import { applyDisplayPreferences, DEFAULT_DISPLAY_PREFERENCES, DISPLAY_PALETTES, readDisplayPreferences, saveDisplayPreferences, type LocalDisplayPreferences } from "@/lib/school/display";
 import { DEFAULT_WELCOME_DISPLAY, hexToRgba, normalizeWelcomeDisplay, type WelcomeDisplayOptions } from "@/lib/school/welcome-display";
 const ParentRegistration = lazy(() => import("@/components/school/parent-registration").then((m) => ({ default: m.ParentRegistration })));
@@ -45,8 +45,8 @@ function LoginPage() {
   useEffect(() => {
     portalStatus().then(setStatus).catch(() => setStatus({ needsSetup: true, schoolName: "Kiwanja Ndege JSS", motto: "Hard Work Pays", poBox: "", location: "" }));
     getWelcomePage().then(setWelcome).catch(() => setWelcome(null));
-    getWorkspace()
-      .then(() => navigate({ to: "/portal", search: { view: "home" } }))
+    hasSession()
+      .then((r) => { if (r.signedIn) invalidateWelcomePageCache(); navigate({ to: "/portal", search: { view: "home" } }); })
       .catch(() => undefined);
     const preferences = readDisplayPreferences();
     setDisplay(preferences);
@@ -55,8 +55,8 @@ function LoginPage() {
 
   useEffect(() => {
     if (welcome?.paragraphColoursEnabled === false) return;
-    const interval = Math.max(2, Math.min(30, welcome?.paragraphColourInterval ?? 4)) * 1000;
-    const timer = window.setInterval(() => setParagraphColourTick((tick) => tick + 1), interval);
+    const interval = Math.max(8, Math.min(30, welcome?.paragraphColourInterval ?? 8)) * 1000;
+    const timer = window.setInterval(() => { if (!document.hidden) setParagraphColourTick((tick) => tick + 1); }, interval);
     return () => window.clearInterval(timer);
   }, [welcome?.paragraphColoursEnabled, welcome?.paragraphColourInterval]);
 
@@ -95,7 +95,7 @@ function LoginPage() {
     setError("");
     try {
       await login({ data: { email, password } });
-      navigate({ to: "/portal", search: { view: "home" } });
+      invalidateWelcomePageCache(); navigate({ to: "/portal", search: { view: "home" } });
     } catch (reason) {
       setError(errText(reason));
     } finally {
@@ -110,7 +110,7 @@ function LoginPage() {
     try {
       const result = await loginAsParent({ data: { email: parentEmail, password: parentPassword } });
       if (result.mustChangePassword) setParentMustChangePassword(true);
-      else navigate({ to: "/portal", search: { view: "home" } });
+      else invalidateWelcomePageCache(); navigate({ to: "/portal", search: { view: "home" } });
     } catch (reason) {
       setError(errText(reason));
     } finally {
@@ -126,7 +126,7 @@ function LoginPage() {
     if (newParentPassword !== confirmNewParentPassword) { setError("The new passwords do not match."); setBusy(false); return; }
     try {
       await changePassword({ data: { current: parentPassword, next: newParentPassword } });
-      navigate({ to: "/portal", search: { view: "home" } });
+      invalidateWelcomePageCache(); navigate({ to: "/portal", search: { view: "home" } });
     } catch (reason) { setError(errText(reason)); } finally { setBusy(false); }
   }
 

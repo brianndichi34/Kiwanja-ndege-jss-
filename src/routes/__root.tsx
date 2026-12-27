@@ -1,10 +1,10 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { PortalIntro } from "@/components/school/portal-intro";
-import { DownloadOverlay } from "@/components/school/download-overlay";
-import { HolidayBackground } from "@/components/school/holiday-background";
+const DownloadOverlay = lazy(() => import("@/components/school/download-overlay").then((m) => ({ default: m.DownloadOverlay })));
+const HolidayBackground = lazy(() => import("@/components/school/holiday-background").then((m) => ({ default: m.HolidayBackground })));
 import { getWelcomePage } from "@/lib/school/api";
 import { applyDisplayPreferences, readDisplayPreferences } from "@/lib/school/display";
 import appCss from "../styles.css?url";
@@ -56,7 +56,7 @@ export const Route = createRootRoute({
         <PreviewHostBridge />
         <AuthProvider>
           <PortalIntro />
-          <DownloadOverlay />
+          <Suspense fallback={null}><DownloadOverlay /></Suspense>
           <DeferredHolidayBackground />
           <Outlet />
         </AuthProvider>
@@ -154,6 +154,6 @@ function InstallPortalButton() {
 
 function DeferredHolidayBackground() {
   const [ready, setReady] = useState(false);
-  useEffect(() => { const id = window.setTimeout(() => setReady(true), 600); return () => window.clearTimeout(id); }, []);
-  return ready ? <HolidayBackground /> : null;
+  useEffect(() => { const id = window.setTimeout(() => setReady(true), 2500); return () => window.clearTimeout(id); }, []);
+  return ready ? <Suspense fallback={null}><HolidayBackground /></Suspense> : null;
 }
