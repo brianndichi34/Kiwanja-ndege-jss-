@@ -1,11 +1,12 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bell, Menu, Palette, SlidersHorizontal, X } from "lucide-react";
 import { SchoolLogo } from "@/components/school/logo";
 import { getNotificationUnreadCount, getStaffMusic, getWelcomePage, getWorkspace, invalidateWelcomePageCache, logout } from "@/lib/school/api";
 import { visibleViews, type Workspace } from "@/lib/school/model";
 import { parseMusicSetting, type MusicOptions } from "@/lib/school/music";
 import { canActorAccess } from "@/lib/school/role-access";
+import { portalPreloadOrder } from "@/lib/school/portal-preload";
 import { applyDisplayPreferences, DEFAULT_DISPLAY_PREFERENCES, DISPLAY_PALETTES, readDisplayPreferences, saveDisplayPreferences, type LocalDisplayPreferences } from "@/lib/school/display";
 
 const AnalysisView = lazy(() => import("@/components/school/analysis-view").then((x) => ({ default: x.AnalysisView })));
@@ -53,6 +54,20 @@ const LABELS: Record<string, string> = {
   settings: "Settings",
   results: "My results",
 };
+
+const preloadedViews = new Set<string>();
+function preloadView(item: string) {
+  if (preloadedViews.has(item)) return;
+  preloadedViews.add(item);
+  void VIEW_PRELOAD[item]?.().catch(() => preloadedViews.delete(item));
+}
+const ViewSkeleton = memo(function ViewSkeleton({ label }: { label: string }) {
+  return <div className="portal-view-skeleton" role="status" aria-label={`Opening ${label}`}>
+    <p className="text-sm font-semibold text-navy">Opening {label}…</p>
+    <div className="kiwanja-loading-track" aria-hidden="true"><span /></div>
+    <div className="mt-4 grid gap-3 sm:grid-cols-2" aria-hidden="true">{[0,1,2,3].map((i)=><div key={i} className="portal-skeleton-card" />)}</div>
+  </div>;
+});
 
 export const Route = createFileRoute("/portal")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -180,6 +195,36 @@ function PortalPage() {
     setPendingView(null);
   }, [view]);
 
+  // Preload dashboard chunks at idle after login (calendar first), one by
+  // one, so tapping a dashboard does not wait for its chunk download.
+  useEffect(() => {
+    if (!ws) return;
+    const order = portalPreloadOrder(visibleViews(ws.me, ws.roleAccess), view);
+    let cancelled = false, timer = 0, idle = 0;
+    const step = (index: number) => {
+      if (cancelled || index >= order.length) return;
+      preloadView(order[index]);
+      timer = window.setTimeout(() => step(index + 1), 350);
+    };
+    const start = () => { timer = window.setTimeout(() => step(0), 600); };
+    if ("requestIdleCallback" in window) idle = window.requestIdleCallback(start, { timeout: 2500 });
+    else start();
+    return () => { cancelled = true; window.clearTimeout(timer); if (idle && "cancelIdleCallback" in window) window.cancelIdleCallback(idle); };
+  }, [ws?.me.id, ws?.me.role]);
+
+  // Pause expensive background/blur animations while scrolling.
+  useEffect(() => {
+    let timer = 0, ticking = false;
+    const onScroll = () => {
+      if (!ticking) { ticking = true; requestAnimationFrame(() => { document.documentElement.classList.add("portal-scrolling"); ticking = false; }); }
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => document.documentElement.classList.remove("portal-scrolling"), 160);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { window.removeEventListener("scroll", onScroll); window.clearTimeout(timer); document.documentElement.classList.remove("portal-scrolling"); };
+  }, []);
+
+  const onWelcomeChange = useCallback((settings: { enabled: boolean; url: string }) => setStaffMusic({ ...settings, options: parseMusicSetting(settings.url || "").options }), []);
   const flash = useCallback((message: string, bad?: boolean) => {
     if (bad) {
       setError(message);
@@ -224,7 +269,7 @@ function PortalPage() {
 
   const views = visibleViews(ws.me, ws.roleAccess);
   const current = views.includes(view) ? view : views[0];
-  const gate = { ws, refresh, flash, onWelcomeChange: (settings: { enabled: boolean; url: string }) => setStaffMusic({ ...settings, options: parseMusicSetting(settings.url || "").options }) };
+  const gate = { ws, refresh, flash, onWelcomeChange };
 
   return (
     <div className="portal-animated-background min-h-screen bg-paper lg:grid lg:grid-cols-[16rem_1fr]">
@@ -250,8 +295,10 @@ function PortalPage() {
               aria-current={current === item ? "page" : undefined}
               aria-busy={pendingView === item}
               className={`mb-1 flex h-11 w-full items-center rounded-md px-3 text-left text-sm ${current === item ? "bg-navy-2 text-brass-soft" : "text-paper/85"} ${pendingView === item ? "opacity-80" : ""}`}
-              onPointerEnter={() => { void VIEW_PRELOAD[item]?.(); }}
-              onFocus={() => { void VIEW_PRELOAD[item]?.(); }}
+              onPointerEnter={() => preloadView(item)}
+              onPointerDown={() => preloadView(item)}
+              onTouchStart={() => preloadView(item)}
+              onFocus={() => preloadView(item)}
               onClick={() => {
                 setOpen(false);
                 if (current !== item) setPendingView(item);
@@ -350,9 +397,10 @@ function PortalPage() {
         <div className="portal-page-content px-4 py-6 lg:px-8">
           {error ? <p className="mb-4 rounded-md border border-bad/30 bg-card px-3 py-2 text-sm text-bad">{error}</p> : null}
           {notice ? <p className="mb-4 rounded-md border border-good/30 bg-card px-3 py-2 text-sm text-good">{notice}</p> : null}
-          <Suspense fallback={<div role="status"><p className="text-sm text-muted">Loading…</p><div className="kiwanja-loading-track" aria-hidden="true"><span /></div></div>}>
+          {pendingView && pendingView !== current ? <ViewSkeleton label={LABELS[pendingView] ?? pendingView} /> : null}
+          <Suspense fallback={<ViewSkeleton label={LABELS[current] ?? current} />}>
           {current === "home" ? <DashboardView {...gate} /> : null}
-          {current === "calendar" ? <Suspense fallback={<p className="text-sm text-muted">Loading holidays and events calendar.</p>}><HolidayCalendar schoolName={ws.profile.name} motto={ws.profile.motto} /></Suspense> : null}
+          {current === "calendar" ? <Suspense fallback={<ViewSkeleton label="Calendar" />}><HolidayCalendar schoolName={ws.profile.name} motto={ws.profile.motto} /></Suspense> : null}
           {current === "learners" ? <LearnersView {...gate} /> : null}
           {current === "marks" ? <MarksView {...gate} /> : null}
           {current === "analysis" ? <AnalysisView {...gate} /> : null}
