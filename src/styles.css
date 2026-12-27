@@ -545,7 +545,7 @@ html[data-portal-accent-motion="off"] .portal-animated-background::before, html[
 .holiday-bg-flow-col em{font-style:normal}
 @keyframes holiday-flow-down{from{transform:translate3d(-50%,-55%,0)}to{transform:translate3d(-50%,55vh,0)}}
 .holiday-bg-paused .holiday-bg-flow-col,.holiday-bg-paused .holiday-bg-particle,.holiday-bg-paused .holiday-bg-garland span{animation-play-state:paused}
-@media (max-width:640px){.holiday-bg-flow-col:nth-child(2),.holiday-bg-flow-col:nth-child(3){display:none}.holiday-bg-flow-col{opacity:.16}}
+@media (max-width:640px){.holiday-bg-flow{display:none}}
 @media (prefers-reduced-motion:reduce){.holiday-bg-particle,.holiday-bg-garland span,.holiday-bg-flow-col{animation:none}}
 html[data-portal-motion="reduced"] .holiday-bg-particle,html[data-portal-motion="reduced"] .holiday-bg-garland span,html[data-portal-motion="reduced"] .holiday-bg-flow-col{animation:none}
 /* Moving Christmas tree (Christmas season): walks with pauses and a hop,
