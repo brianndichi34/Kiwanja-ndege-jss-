@@ -1,6 +1,7 @@
 import { todayTomorrowHoliday } from "@/lib/school/holiday-wishes";
+import { importWithChunkRecovery } from "@/lib/chunk-recovery";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-const LazyBarChart = lazy(() => import("@/components/school/lazy-bar-chart").then((m) => ({ default: m.LazyBarChart })));
+const LazyBarChart = lazy(() => importWithChunkRecovery(() => import("@/components/school/lazy-bar-chart").then((m) => ({ default: m.LazyBarChart }))));
 import { SchoolIntelligenceCenter } from "@/components/school/school-intelligence-center";
 import type { Gate } from "@/components/school/gate";
 import { PeriodBar, useSchoolPeriod } from "@/components/school/period-bar";

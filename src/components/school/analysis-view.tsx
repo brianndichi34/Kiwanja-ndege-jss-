@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from "react";
-const LazyBarChart = lazy(() => import("@/components/school/lazy-bar-chart").then((m) => ({ default: m.LazyBarChart })));
+import { importWithChunkRecovery } from "@/lib/chunk-recovery";
+const LazyBarChart = lazy(() => importWithChunkRecovery(() => import("@/components/school/lazy-bar-chart").then((m) => ({ default: m.LazyBarChart }))));
 import type { Gate } from "@/components/school/gate";
 import { canActorAccess } from "@/lib/school/role-access";
 import { btnGhost, errText, inputClass } from "@/components/school/gate";
