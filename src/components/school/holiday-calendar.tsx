@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { prefetchPdfLibraries, saveBlobDownload, saveTextDownload } from "@/lib/school/download-file";
 import {
   CALENDAR_MONTH_NAMES, buildHolidayCalendarCsv, buildHolidayCalendarIcs,
@@ -27,7 +27,7 @@ const MONTH_GRADIENTS = [
 function downloadFile(name: string, content: string, type: string) {
   saveTextDownload(name, content, type);
 }
-export function HolidayCalendar({ schoolName, motto }: { schoolName?: string | null; motto?: string | null }) {
+export const HolidayCalendar = memo(function HolidayCalendar({ schoolName, motto }: { schoolName?: string | null; motto?: string | null }) {
   const now = new Date(), today = nairobiDateISO(now);
   const [ym, setYm] = useState(today.slice(0, 7));
   const [selected, setSelected] = useState(today);
@@ -49,18 +49,17 @@ export function HolidayCalendar({ schoolName, motto }: { schoolName?: string | n
   const [y, m] = ym.split("-").map(Number);
   const name = resolveSchoolName(schoolName);
   const occ = useMemo(() => occasionsForYear(y), [y]);
-  const byDay = new Map(occ.filter((o) => o.month === m).map((o) => [o.day, o]));
+  const byDay = useMemo(() => new Map(occ.filter((o) => o.month === m).map((o) => [o.day, o])), [occ, m]);
   const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
   const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const tt = todayTomorrowHoliday(now), up = upcomingOccasions(now, 90).slice(0, 8);
-  const monthHolidays = occasionsInMonth(y, m);
-  const counts = holidayCountsByMonth(y);
-  const selectedOccasion = occ.find((o) => `${y}-${String(o.month).padStart(2, "0")}-${String(o.day).padStart(2, "0")}` === selected) ?? null;
+  const tt = useMemo(() => todayTomorrowHoliday(new Date()), [today]); const up = useMemo(() => upcomingOccasions(new Date(), 90).slice(0, 8), [today]);
+  const monthHolidays = useMemo(() => occasionsInMonth(y, m), [y, m]);
+  const counts = useMemo(() => holidayCountsByMonth(y), [y]);
+  const selectedOccasion = useMemo(() => occ.find((o) => `${y}-${String(o.month).padStart(2, "0")}-${String(o.day).padStart(2, "0")}` === selected) ?? null, [occ, y, selected]);
   const termInfo = termYear(y);
-  const monthTermEvents = termEventsInMonth(y, m);
-  const termByDay = new Map<number, string[]>();
-  for (const e of monthTermEvents) termByDay.set(Number(e.dateISO.slice(8)), [...(termByDay.get(Number(e.dateISO.slice(8))) ?? []), e.label]);
-  const selectedTermEvents = termEventsOn(selected);
+  const monthTermEvents = useMemo(() => termEventsInMonth(y, m), [y, m]);
+  const termByDay = useMemo(() => { const map = new Map<number, string[]>(); for (const e of monthTermEvents) map.set(Number(e.dateISO.slice(8)), [...(map.get(Number(e.dateISO.slice(8))) ?? []), e.label]); return map; }, [monthTermEvents]);
+  const selectedTermEvents = useMemo(() => termEventsOn(selected), [selected]);
   const juniorNow = termStatusOn(today, "junior"), seniorNow = termStatusOn(today, "senior");
   const go = (next: string) => { setYm(next); setSelected(`${next}-01`); };
   const navBtn = "rounded-full bg-white/90 px-3 py-1.5 text-sm font-bold text-navy shadow transition hover:bg-white focus:outline-none focus:ring-2 focus:ring-amber-300";
@@ -188,7 +187,7 @@ export function HolidayCalendar({ schoolName, motto }: { schoolName?: string | n
     setPdfBusy(false);
   };
   return (
-    <section className="overflow-hidden rounded-2xl border-2 border-amber-300 bg-card shadow-card" aria-label="Holiday and events calendar">
+    <section className="portal-fast-calendar overflow-hidden rounded-2xl border-2 border-amber-300 bg-card shadow-card" aria-label="Holiday and events calendar">
       <div className="p-4 text-white" style={{ background: MONTH_GRADIENTS[m - 1] }}>
         <p className="text-center text-xs font-bold uppercase tracking-[0.25em] text-amber-200">{name}</p>
         <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
@@ -388,4 +387,4 @@ export function HolidayCalendar({ schoolName, motto }: { schoolName?: string | n
       </div>
     </section>
   );
-}
+});
