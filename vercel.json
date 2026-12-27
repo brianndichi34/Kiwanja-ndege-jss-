@@ -29,7 +29,7 @@
       ]
     },
     {
-      "source": "/(logo.png|app-icon.png|og.jpg|kiwanja-ndege-report-logo.png|kiwanja-ndege-report-logo-v2.png)",
+      "source": "/(logo.png|app-icon.png|og.jpg|kiwanja-ndege-report-logo.png|kiwanja-ndege-report-logo-v2.png|holiday-banner-bg.jpg|holiday-banner-christmas.jpg|holiday-banner-boxing-day.jpg|holiday-banner-christmas-eve.jpg|holiday-banner-new-year.jpg|holiday-banner-new-years-eve.jpg)",
       "headers": [
         {
           "key": "Cache-Control",
