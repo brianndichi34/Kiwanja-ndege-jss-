@@ -624,3 +624,28 @@ html[data-portal-motion="reduced"] .holiday-bg-tree,html[data-portal-motion="red
 @keyframes kiwanja-loading-slide { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
 @media (prefers-reduced-motion: reduce) { .portal-intro-logo, .welcome-logo-animated, .kiwanja-loading-track span { animation: none !important; } }
 html[data-portal-motion="reduced"] .welcome-logo-animated, html[data-portal-motion="reduced"] .kiwanja-loading-track span { animation: none !important; }
+
+/* Dashboard open/scroll speed: instant skeleton, off-screen sections skipped,
+   expensive blur/background animation paused while scrolling. Login/intro
+   animations are untouched. */
+.portal-view-skeleton { padding: .5rem 0 1rem; }
+.portal-skeleton-card { min-height: 7rem; border-radius: 1rem; border: 1px solid var(--color-line); background: linear-gradient(100deg, var(--color-card) 40%, color-mix(in srgb, var(--color-info) 8%, var(--color-card)) 50%, var(--color-card) 60%); background-size: 200% 100%; animation: portal-skeleton-shine 1.2s linear infinite; }
+@keyframes portal-skeleton-shine { from { background-position: 120% 0; } to { background-position: -80% 0; } }
+.portal-page-content { -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+.portal-page-content > section, .portal-page-content > div > section { content-visibility: auto; contain-intrinsic-size: auto 600px; }
+.portal-fast-calendar button { transition: none; }
+@media (max-width: 1023px) {
+  .portal-animated-background > div > header { backdrop-filter: none; background: var(--color-card); }
+  .portal-animated-background::after { filter: none; opacity: .05; }
+  .portal-page-content article.rounded-md { transition: none; }
+  .portal-page-content article.rounded-md:hover { transform: none; box-shadow: none; }
+}
+html.portal-scrolling .portal-animated-background::before,
+html.portal-scrolling .portal-animated-background::after,
+html.portal-scrolling .holiday-bg-particle,
+html.portal-scrolling .holiday-bg-flow-col,
+html.portal-scrolling .holiday-bg-tree,
+html.portal-scrolling .holiday-bg-tree-svg,
+html.portal-scrolling .music-playing-pulse { animation-play-state: paused !important; }
+html.portal-scrolling .portal-page-content * { transition-duration: 0ms !important; }
+@media (prefers-reduced-motion: reduce) { .portal-skeleton-card { animation: none; } }
