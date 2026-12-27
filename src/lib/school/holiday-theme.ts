@@ -38,3 +38,34 @@ export function holidayThemeFor(dateISO: string): HolidayTheme | null {
   }
   return null;
 }
+
+/** Animation window: festive motion must never run endlessly. It animates
+ * only on the actual holiday day (Christmas Eve/Day, Boxing Day, New Year's
+ * Eve/Day for the season) and only 06:00-22:00 Africa/Nairobi. Outside that
+ * the greeting ribbon shows static. Reduced-motion always static. */
+export const HOLIDAY_ANIMATION_START_MIN = 6 * 60;
+export const HOLIDAY_ANIMATION_END_MIN = 22 * 60;
+const SEASON_ANIMATED_DAYS = new Set(["12-24", "12-25", "12-26", "12-31", "01-01"]);
+export function holidayAnimationActive(dateISO: string, nairobiMinutes: number, reducedMotion = false): boolean {
+  if (reducedMotion) return false;
+  if (nairobiMinutes < HOLIDAY_ANIMATION_START_MIN || nairobiMinutes >= HOLIDAY_ANIMATION_END_MIN) return false;
+  const theme = holidayThemeFor(dateISO);
+  if (!theme) return false;
+  if (theme.key.endsWith("-season") || theme.key === "christmas-new-year") return SEASON_ANIMATED_DAYS.has(dateISO.slice(5));
+  // Non-season themes appear up to 3 days early; animate only on the day.
+  const [, m, d] = dateISO.split("-").map(Number);
+  return occasionsForYear(Number(dateISO.slice(0, 4))).some((o) => o.key === theme.key && o.month === m && o.day === d);
+}
+export function nairobiMinutes(now = new Date()): number {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+  const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
+  const min = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+  return h * 60 + min;
+}
+/** Ms until the next animation boundary (06:00, 22:00 or midnight Nairobi). */
+export function msUntilHolidayAnimationBoundary(now = new Date()): number {
+  const mins = nairobiMinutes(now);
+  const next = mins < HOLIDAY_ANIMATION_START_MIN ? HOLIDAY_ANIMATION_START_MIN
+    : mins < HOLIDAY_ANIMATION_END_MIN ? HOLIDAY_ANIMATION_END_MIN : 24 * 60;
+  return Math.max(1000, (next - mins) * 60_000 - (now.getSeconds() * 1000 + now.getMilliseconds()));
+}

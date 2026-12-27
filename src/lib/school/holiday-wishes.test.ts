@@ -6,7 +6,7 @@ test("easter computus 2026",()=>{assert.deepEqual(easterSunday(2026),{month:4,da
 test("greeting/banner/settings",()=>{const o=occasionOn("2026-12-25")!;assert.match(greetingFor(o,"Mary","parent").body,/Mary/);const png=bannerPng(o);assert.deepEqual([...png.subarray(0,8)],[137,80,78,71,13,10,26,10]);assert.equal(png.readUInt32BE(16),1600);assert.equal(png.readUInt32BE(20),900);assert.ok(png.length>10000&&png.length<900000);assert.equal(normalizeHolidaySettings({custom:[{key:"x"}]}).custom.length,0);});
 
 test("all holidays + twice daily + system sender",()=>{assert.equal(occasionOn("2026-10-10")?.key,"mazingira");assert.equal(occasionOn("2026-03-20")?.key,"eid-al-fitr");assert.equal(occasionOn("2026-05-26")?.key,"eid-al-adha");assert.equal(occasionOn("2026-05-10")?.key,"mothers-day");assert.equal(occasionOn("2026-06-21")?.key,"fathers-day");assert.equal(holidaySlot(new Date("2026-12-25T02:30:00Z")),1);assert.equal(holidaySlot(new Date("2026-12-25T14:30:00Z")),2);assert.equal(SYSTEM_SENDER_NAME,"SYSTEM AUTOMATIC NOTIFICATIONS");});
-import{holidayThemeFor}from"./holiday-theme.ts";
+import{holidayThemeFor,holidayAnimationActive,msUntilHolidayAnimationBoundary}from"./holiday-theme.ts";
 test("automatic holiday background theme",()=>{
  assert.equal(holidayThemeFor("2026-12-25")?.key,"christmas-season");
  assert.match(holidayThemeFor("2026-12-28")!.greeting,/Merry Christmas & Happy New Year 2027/);
@@ -30,3 +30,17 @@ test("countdown + next send + preview + delivery log summary",()=>{
  assert.deepEqual([sum.total,sum.portal,sum.email,sum.sent,sum.failed],[3,1,2,2,1]);});
 
 test("photographic festive banner paths",()=>{assert.equal(photoBannerPath("boxing-day"),"/holiday-banner-boxing-day.jpg");assert.equal(photoBannerPath("christmas"),"/holiday-banner-christmas.jpg");assert.equal(photoBannerPath("jamhuri"),null);});
+
+test("holiday animation auto-stops",()=>{
+  assert.equal(holidayAnimationActive("2026-12-25",12*60),true); // Christmas day, daytime
+  assert.equal(holidayAnimationActive("2026-12-25",22*60),false); // stops 22:00
+  assert.equal(holidayAnimationActive("2026-12-25",5*60),false); // before 06:00
+  assert.equal(holidayAnimationActive("2026-12-20",12*60),false); // season, not holiday day: static
+  assert.equal(holidayAnimationActive("2026-12-28",12*60),false);
+  assert.equal(holidayAnimationActive("2027-01-01",12*60),true);
+  assert.equal(holidayAnimationActive("2027-01-02",12*60),false); // end of holiday
+  assert.equal(holidayAnimationActive("2026-12-25",12*60,true),false); // reduced motion
+  assert.equal(holidayAnimationActive("2026-12-12",12*60),true); // Jamhuri day
+  assert.equal(holidayAnimationActive("2026-12-11",12*60),false); // day before: static
+  assert.ok(msUntilHolidayAnimationBoundary(new Date("2026-12-25T18:30:00Z"))>0); // 21:30 Nairobi
+});

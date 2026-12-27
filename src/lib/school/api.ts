@@ -300,6 +300,13 @@ function tempPassword() {
   return `Mk-${randomBytes(12).toString("base64url")}-9!`;
 }
 
+/** Lightweight session probe for the login page: one indexed user lookup
+ * instead of downloading the whole workspace just to redirect. */
+export const hasSession = createServerFn({ method: "GET" }).handler(async () => {
+  const actor = await readActor();
+  return { signedIn: Boolean(actor) };
+});
+
 export const portalStatus = createServerFn({ method: "GET" }).handler(async () => {
   const sql = await getSql();
   const admins = await sql<{ n: number }>`select count(*)::int as n from users where role = 'super_admin'`;
@@ -3251,15 +3258,14 @@ export const getCatholicTrendingMusic = createServerFn({ method: "GET" })
     return { tracks, updatedAt: new Date().toISOString(), sourceUrl: TIKTOK_CATHOLIC_DISCOVERY_URL, youtubeConfigured: Boolean(youtubeApiKey) };
   });
 
-export const getWelcomePage = createServerFn({ method: "GET" }).handler(async () => {
+const getWelcomePageFn = createServerFn({ method: "GET" }).handler(async () => {
   const sql = await getSql();
   const rows = await sql<{ title: string; subtitle: string; announcement: string; contact: string; showLogo: boolean; logoData: string; backgroundStart: string; backgroundEnd: string; backgroundMode: string; backgroundEnabled: boolean; rainbowSpeed: number; titleSize: number; animated: boolean; musicEnabled: boolean; musicUrl: string; highlights: string; certification: string; footerText: string; appearanceJson: string; displayControlsJson: string; paragraphColoursEnabled: boolean; paragraphColourInterval: number; introEnabled: boolean; introVariation: string; introDurationMs: number; introRepeatMode: string; introSkipEnabled: boolean; introRevision: number; installPromptEnabled: boolean; installPromptForSuperAdmin: boolean }>`select title, subtitle, announcement, contact, show_logo as "showLogo", logo_data as "logoData", background_start as "backgroundStart", background_end as "backgroundEnd", background_mode as "backgroundMode", background_enabled as "backgroundEnabled", rainbow_speed as "rainbowSpeed", title_size as "titleSize", animated, music_enabled as "musicEnabled", music_url as "musicUrl", highlights, certification, footer_text as "footerText", appearance_json as "appearanceJson", display_controls_json as "displayControlsJson", font_family as "fontFamily", animation_style as "animationStyle", paragraph_colours_enabled as "paragraphColoursEnabled", paragraph_colour_interval as "paragraphColourInterval", intro_enabled as "introEnabled", intro_variation as "introVariation", intro_duration_ms as "introDurationMs", intro_repeat_mode as "introRepeatMode", intro_skip_enabled as "introSkipEnabled", intro_revision as "introRevision", install_prompt_enabled as "installPromptEnabled", install_prompt_for_super_admin as "installPromptForSuperAdmin" from welcome_page where id = 1`;
   const row = rows[0];
   if (!row) return { title: "Kiwanja Ndege JSS", subtitle: "Learner Progress Portal", announcement: "", contact: "", showLogo: true, logoData: "", backgroundStart: "#0e2a4a", backgroundEnd: "#245b82", backgroundMode: "specific", backgroundEnabled: true, rainbowSpeed: 12, titleSize: 48, fontFamily: "serif", animationStyle: "aurora", animated: true, musicEnabled: false, musicUrl: "", highlights: "", certification: "© 2026 Certified", footerText: "", paragraphColoursEnabled: true, paragraphColourInterval: 4, introEnabled: true, introVariation: "random", introDurationMs: 5200, introRepeatMode: "once", introSkipEnabled: true, introRevision: 1, installPromptEnabled: true, installPromptForSuperAdmin: true, viewerIsSuperAdmin: false, appearance: DEFAULT_APPEARANCE, display: DEFAULT_WELCOME_DISPLAY };
   const profileLogoRows = row.logoData ? [] : await sql<{ logoData: string }>`select logo_data as "logoData" from school_profile where id = 1`;
   const sharedLogoData = row.logoData || profileLogoRows[0]?.logoData || "";
-  const actor = await readActor();
-  const roleAccess = await readRoleAccess(sql);
+  const [actor, roleAccess] = await Promise.all([readActor(), readRoleAccess(sql)]);
   const canReadMusic = Boolean(actor && canActorAccess(roleAccess, actor.role, "music", "view"));
   let parsed: unknown = {};
   let display: unknown = {};
@@ -3267,6 +3273,22 @@ export const getWelcomePage = createServerFn({ method: "GET" }).handler(async ()
   try { display = JSON.parse(row.displayControlsJson || "{}"); } catch { display = {}; }
   return { ...row, logoData: sharedLogoData, musicEnabled: canReadMusic && row.musicEnabled, musicUrl: canReadMusic ? row.musicUrl : "", installPromptEnabled: row.installPromptEnabled ?? true, installPromptForSuperAdmin: row.installPromptForSuperAdmin ?? true, viewerIsSuperAdmin: actor?.role === "super_admin", appearance: safeAppearance(parsed), display: normalizeWelcomeDisplay(display) };
 });
+
+type WelcomePageData = Awaited<ReturnType<typeof getWelcomePageFn>>;
+// The root layout, intro, install prompt, download overlay and login page all
+// ask for welcome settings on first paint. Share one in-flight request and
+// reuse it briefly instead of five identical database round-trips.
+let welcomeCache: { at: number; data: WelcomePageData } | null = null;
+let welcomeInFlight: Promise<WelcomePageData> | null = null;
+export function invalidateWelcomePageCache() { welcomeCache = null; }
+export function getWelcomePage(forceRefresh = false): Promise<WelcomePageData> {
+  if (!forceRefresh && welcomeCache && Date.now() - welcomeCache.at < 30_000) return Promise.resolve(welcomeCache.data);
+  if (!forceRefresh && welcomeInFlight) return welcomeInFlight;
+  welcomeInFlight = getWelcomePageFn()
+    .then((data) => { welcomeCache = { at: Date.now(), data }; return data; })
+    .finally(() => { welcomeInFlight = null; });
+  return welcomeInFlight;
+}
 
 /** Staff music is deliberately POST-backed so a newly published playlist cannot be served from a cached GET response. */
 export const getStaffMusic = createServerFn({ method: "POST" })
