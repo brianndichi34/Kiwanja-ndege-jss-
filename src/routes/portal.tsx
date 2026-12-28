@@ -8,6 +8,7 @@ import { visibleViews, type Workspace } from "@/lib/school/model";
 import { parseMusicSetting, type MusicOptions } from "@/lib/school/music";
 import { canActorAccess } from "@/lib/school/role-access";
 import { portalPreloadOrder } from "@/lib/school/portal-preload";
+import { portalLoadFailureAction } from "@/lib/school/auth-redirect";
 import { applyDisplayPreferences, DEFAULT_DISPLAY_PREFERENCES, DISPLAY_PALETTES, readDisplayPreferences, saveDisplayPreferences, type LocalDisplayPreferences } from "@/lib/school/display";
 
 const AnalysisView = lazy(() => importWithChunkRecovery(() => import("@/components/school/analysis-view").then((x) => ({ default: x.AnalysisView }))));
@@ -81,6 +82,7 @@ function PortalPage() {
   const navigate = useNavigate();
   const { view } = Route.useSearch();
   const [ws, setWs] = useState<Workspace | null>(null);
+  const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [open, setOpen] = useState(false);
@@ -97,12 +99,27 @@ function PortalPage() {
   const refreshInFlight = useRef<Promise<void> | null>(null);
   const refresh = useCallback(async () => {
     if (refreshInFlight.current) return refreshInFlight.current;
-    refreshInFlight.current = getWorkspace().then(setWs).finally(() => { refreshInFlight.current = null; });
+    refreshInFlight.current = getWorkspace()
+      .then((workspace) => { setWs(workspace); setLoadError(""); })
+      .finally(() => { refreshInFlight.current = null; });
     return refreshInFlight.current;
   }, []);
 
+  const loadWorkspace = useCallback(() => {
+    setLoadError("");
+    return refresh().catch((error: unknown) => {
+      // Only a real auth failure returns to sign-in. Bouncing on any error
+      // looped signed-in users: / saw their session and sent them back here.
+      if (portalLoadFailureAction(error) === "sign-in") {
+        navigate({ to: "/", search: { c: undefined } });
+      } else {
+        setLoadError(error instanceof Error ? error.message : "The portal could not load. Check your connection and try again.");
+      }
+    });
+  }, [refresh, navigate]);
+
   useEffect(() => {
-    refresh().catch(() => navigate({ to: "/", search: { c: undefined } }));
+    void loadWorkspace();
     const applyMusic = (enabled: boolean, url: string) => {
       const music = parseMusicSetting(url || "");
       setStaffMusic({ enabled, url: url || "", options: music.options });
@@ -118,7 +135,7 @@ function PortalPage() {
     const handleVisibility = () => { if (document.visibilityState === "visible") loadMusicThrottled(); };
     document.addEventListener("visibilitychange", handleVisibility);
     return () => { window.clearInterval(interval); document.removeEventListener("visibilitychange", handleVisibility); };
-  }, [refresh, navigate]);
+  }, [loadWorkspace]);
 
   useEffect(() => {
     const preferences = readDisplayPreferences();
@@ -261,8 +278,20 @@ function PortalPage() {
         <div className="text-center">
           <SchoolLogo className="mx-auto size-20 welcome-logo-animated" />
           <p className="mt-4 font-serif text-lg font-bold text-navy">Kiwanja Ndege JSS</p>
-          <p className="mt-1 text-sm text-muted" role="status">Opening the school office…</p>
-          <div className="kiwanja-loading-track" aria-hidden="true"><span /></div>
+          {loadError ? (
+            <>
+              <p className="mx-auto mt-2 max-w-sm text-sm text-bad" role="alert">{loadError}</p>
+              <div className="mt-4 flex justify-center gap-2">
+                <button type="button" className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white" onClick={() => void loadWorkspace()}>Try again</button>
+                <button type="button" className="rounded-md border border-line bg-card px-4 py-2 text-sm font-semibold text-navy" onClick={() => navigate({ to: "/", search: { c: undefined } })}>Go to sign in</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="mt-1 text-sm text-muted" role="status">Opening the school office…</p>
+              <div className="kiwanja-loading-track" aria-hidden="true"><span /></div>
+            </>
+          )}
         </div>
       </main>
     );

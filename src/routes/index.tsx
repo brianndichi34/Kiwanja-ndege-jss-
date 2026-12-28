@@ -5,6 +5,7 @@ import { SchoolLogo } from "@/components/school/logo";
 const PublicReport = lazy(() => importWithChunkRecovery(() => import("@/components/school/public-report").then((m) => ({ default: m.PublicReport }))));
 import { btnClass, errText, inputClass } from "@/components/school/gate";
 import { changePassword, getWelcomePage, hasSession, invalidateWelcomePageCache, login, loginAsParent, portalStatus } from "@/lib/school/api";
+import { parentLoginAction, shouldEnterPortal } from "@/lib/school/auth-redirect";
 import { applyDisplayPreferences, DEFAULT_DISPLAY_PREFERENCES, DISPLAY_PALETTES, readDisplayPreferences, saveDisplayPreferences, type LocalDisplayPreferences } from "@/lib/school/display";
 import { DEFAULT_WELCOME_DISPLAY, hexToRgba, normalizeWelcomeDisplay, type WelcomeDisplayOptions } from "@/lib/school/welcome-display";
 const ParentRegistration = lazy(() => importWithChunkRecovery(() => import("@/components/school/parent-registration").then((m) => ({ default: m.ParentRegistration }))));
@@ -44,14 +45,23 @@ function LoginPage() {
   const [backgroundColourTick, setBackgroundColourTick] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
     portalStatus().then(setStatus).catch(() => setStatus({ needsSetup: true, schoolName: "Kiwanja Ndege JSS", motto: "Hard Work Pays", poBox: "", location: "" }));
     getWelcomePage().then(setWelcome).catch(() => setWelcome(null));
+    // Only a confirmed session auto-enters the portal. Navigating when
+    // signed out looped forever: /portal bounced back here, and this probe
+    // sent the visitor to /portal again.
     hasSession()
-      .then((r) => { if (r.signedIn) invalidateWelcomePageCache(); navigate({ to: "/portal", search: { view: "home" } }); })
+      .then((r) => {
+        if (cancelled || !shouldEnterPortal(r)) return;
+        invalidateWelcomePageCache();
+        navigate({ to: "/portal", search: { view: "home" } });
+      })
       .catch(() => undefined);
     const preferences = readDisplayPreferences();
     setDisplay(preferences);
     applyDisplayPreferences(preferences);
+    return () => { cancelled = true; };
   }, [navigate]);
 
   useEffect(() => {
@@ -110,8 +120,12 @@ function LoginPage() {
     setError("");
     try {
       const result = await loginAsParent({ data: { email: parentEmail, password: parentPassword } });
-      if (result.mustChangePassword) setParentMustChangePassword(true);
-      else invalidateWelcomePageCache(); navigate({ to: "/portal", search: { view: "home" } });
+      if (parentLoginAction(result) === "change-password") {
+        setParentMustChangePassword(true);
+      } else {
+        invalidateWelcomePageCache();
+        navigate({ to: "/portal", search: { view: "home" } });
+      }
     } catch (reason) {
       setError(errText(reason));
     } finally {
