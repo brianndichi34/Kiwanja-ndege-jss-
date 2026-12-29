@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import type { Gate } from "@/components/school/gate";
 import { btnClass, btnGhost, errText, inputClass } from "@/components/school/gate";
@@ -18,6 +18,7 @@ import { HolidayWishesCard } from "@/components/school/holiday-wishes-card";
 import { saveBlobDownload } from "@/lib/school/download-file";
 import { SchoolLogo } from "@/components/school/logo";
 import { DEFAULT_REPORT_CARD_COLORS, reportCardColors, reportLevelColorMap } from "@/lib/school/report-card-presentation";
+import { normalizeReportDomain, reportDomainHost, reportDomainOptions, reportDomainSelection, reportDomainValue, type ReportDomainId } from "@/lib/school/report-domain";
 
 export function SettingsView({ ws, refresh, flash, onWelcomeChange }: Gate) {
   const [manualBackupFormat, setManualBackupFormat] = useState<"zip" | "json">("zip");
@@ -825,21 +826,37 @@ function PasswordCard({ flash }: { flash: Gate["flash"] }) {
 function ProfileCard({ profile, flash, refresh }: { profile: Profile; flash: Gate["flash"]; refresh: () => Promise<void> }) {
   const [form, setForm] = useState(profile);
   const [logoName, setLogoName] = useState("");
-  const fields: Array<["name" | "poBox" | "motto" | "headTeacher" | "dos" | "location" | "contact" | "email" | "academicYear" | "termName" | "reportTitle" | "closingDate" | "resumptionDate" | "catNote" | "publicBaseUrl", string]> = [
+  const currentOrigin = typeof window === "undefined" ? "" : window.location.origin;
+  const [domainPanelOpen, setDomainPanelOpen] = useState(false);
+  const [domainChoice, setDomainChoice] = useState<ReportDomainId>(() => reportDomainSelection(profile.publicBaseUrl, currentOrigin));
+  const [customDomain, setCustomDomain] = useState(() => reportDomainSelection(profile.publicBaseUrl) === "custom" ? profile.publicBaseUrl : "");
+  const domainPanelRef = useRef<HTMLDivElement>(null);
+  const domainOptions = reportDomainOptions(currentOrigin);
+  const selectedDomainHost = domainChoice === "custom" ? (reportDomainHost(customDomain) || "your custom domain") : (domainOptions.find((option) => option.id === domainChoice)?.host || reportDomainHost(form.publicBaseUrl, currentOrigin));
+  function openDomainPanel() {
+    setDomainPanelOpen(true);
+    // Move focus into the panel that just opened so the choice is obvious on phones too.
+    window.setTimeout(() => domainPanelRef.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus(), 50);
+  }
+  function chooseDomain(id: ReportDomainId) {
+    setDomainChoice(id);
+    setForm((current) => ({ ...current, publicBaseUrl: reportDomainValue(id, customDomain) }));
+  }
+  const fields: Array<["name" | "poBox" | "motto" | "headTeacher" | "dos" | "location" | "contact" | "email" | "academicYear" | "termName" | "reportTitle" | "closingDate" | "resumptionDate" | "catNote", string]> = [
     ["name", "School name"], ["poBox", "P.O. Box"], ["motto", "Motto"], ["headTeacher", "Head teacher"],
     ["dos", "DOS"], ["location", "Location"], ["contact", "Contact"], ["email", "School email"],
     ["academicYear", "Academic year"], ["termName", "Term"], ["reportTitle", "Report title"],
     ["closingDate", "Closing date"], ["resumptionDate", "Opening date"], ["catNote", "CAT note"],
-    ["publicBaseUrl", "Public report address"],
   ];
   return (
     <form className="space-y-3 rounded-md border border-line bg-card p-4" onSubmit={async (event) => {
       event.preventDefault();
-      try { await saveProfile({ data: form }); flash("School details successfully saved."); await refresh(); }
+      if (domainChoice === "custom" && !normalizeReportDomain(customDomain)) { openDomainPanel(); flash("Enter a valid custom domain for the report card, or choose one of the available links.", true); return; }
+      try { await saveProfile({ data: { ...form, publicBaseUrl: reportDomainValue(domainChoice, customDomain) } }); flash("School details successfully saved."); await refresh(); }
       catch (error) { flash(errText(error), true); }
     }}>
       <h2 className="font-serif text-xl text-navy">Report card and school details</h2>
-      <p className="text-sm text-muted">What you save here is what prints between the two logos, and what a scanned QR code opens. Leave the public address blank to use this website.</p>
+      <p className="text-sm text-muted">What you save here is what prints between the two logos. Select the domain below and a panel opens to choose the exact link that appears on report cards and opens from a scanned QR code.</p>
       <div className="flex flex-wrap items-center gap-4 rounded-lg border border-sky-200 bg-sky-50 p-3">
         <img src={form.logoData || "/logo.png"} alt="Report card logo preview" className="size-20 rounded-lg border border-sky-200 bg-white object-contain p-1 shadow-sm" />
         <div className="space-y-2">
@@ -873,6 +890,40 @@ function ProfileCard({ profile, flash, refresh }: { profile: Profile; flash: Gat
           </label>
         ))}
       </div>
+      <div className="rounded-lg border border-sky-200 bg-sky-50 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold text-navy">Domain to appear on report card</p>
+            <p className="text-xs text-muted">Currently selected: <strong className="text-info">{selectedDomainHost}</strong>. Selecting this opens the link choices.</p>
+          </div>
+          <button className={btnClass} type="button" aria-expanded={domainPanelOpen} aria-controls="report-domain-panel" onClick={openDomainPanel}>Select domain</button>
+        </div>
+        {domainPanelOpen ? (
+          <div ref={domainPanelRef} id="report-domain-panel" role="tabpanel" aria-label="Choose the specific report-card link" className="mt-3 space-y-2 rounded-lg border border-info/30 bg-card p-3">
+            <p className="text-sm font-semibold text-navy">Choose the specific link</p>
+            <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Report card domain">
+              {domainOptions.map((option) => (
+                <label key={option.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition ${domainChoice === option.id ? "border-info bg-sky-50 ring-2 ring-info/30" : "border-line hover:border-info/50"}`}>
+                  <input className="mt-1 h-4 w-4 accent-sky-700" type="radio" name="report-card-domain" value={option.id} checked={domainChoice === option.id} onChange={() => chooseDomain(option.id)} />
+                  <span>
+                    <strong className="block text-sm text-navy">{option.label}</strong>
+                    <span className="block break-all text-sm font-semibold text-info">{option.id === "custom" ? (reportDomainHost(customDomain) || "Type your domain below") : option.host}</span>
+                    <span className="mt-1 block text-xs text-muted">{option.description}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {domainChoice === "custom" ? (
+              <label className="block text-sm font-medium">Custom domain
+                <input className={`${inputClass} mt-1`} value={customDomain} placeholder="school.example.co.ke" onChange={(event) => { setCustomDomain(event.target.value); setForm((current) => ({ ...current, publicBaseUrl: normalizeReportDomain(event.target.value) })); }} />
+                <span className="mt-1 block text-xs text-muted">{normalizeReportDomain(customDomain) ? `Report cards will use ${normalizeReportDomain(customDomain)}` : "Enter a valid domain, for example school.example.co.ke"}</span>
+              </label>
+            ) : null}
+            <p className="text-xs text-muted">Preview link: <span className="break-all font-semibold text-info">https://{selectedDomainHost}/?c=learner-code</span>. This choice is saved with “Save report card” and is used on the report card, downloaded PDF, QR code and copied report link.</p>
+            <button className={btnGhost} type="button" onClick={() => setDomainPanelOpen(false)}>Done choosing domain</button>
+          </div>
+        ) : null}
+      </div>
       <label className="block text-sm">Mission
         <textarea className={`${inputClass} mt-1 h-20 py-2`} value={form.mission} onChange={(event) => setForm({ ...form, mission: event.target.value })} />
       </label>
@@ -890,6 +941,7 @@ function ProfileCard({ profile, flash, refresh }: { profile: Profile; flash: Gat
         <input className={`${inputClass} mt-1`} value={form.homeNote} onChange={(event) => setForm({ ...form, homeNote: event.target.value })} />
       </label>
       <div className="flex flex-wrap gap-4 text-sm">
+        <label className="flex items-center gap-2"><input type="checkbox" checked={domainPanelOpen} onChange={(event) => event.target.checked ? openDomainPanel() : setDomainPanelOpen(false)} /> Domain</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={form.showQr} onChange={(event) => setForm({ ...form, showQr: event.target.checked })} /> QR code</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={form.showChart} onChange={(event) => setForm({ ...form, showChart: event.target.checked })} /> Subject chart</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={form.showRemarks} onChange={(event) => setForm({ ...form, showRemarks: event.target.checked })} /> Remarks</label>

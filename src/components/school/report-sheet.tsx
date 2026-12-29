@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { SchoolLogo } from "@/components/school/logo";
 import { liveReportLink } from "@/lib/school/brand";
+import { reportDomainHost } from "@/lib/school/report-domain";
 import type { Band, Decorated, Exam, Grade, Profile, ReportExtras, Stream, Subject } from "@/lib/school/model";
 import { fmt, formatReportMark } from "@/lib/school/model";
 import { remarkBody, reportFootnote } from "@/lib/school/extras";
@@ -34,6 +35,7 @@ export function ReportSheet({
   const exams = allExams.slice(0, Math.max(1, Math.min(profile.reportExamCount || 2, allExams.length)));
   const termColor = profile.activeTermId === "t1" ? (profile.term1Color || "#1d4e89") : profile.activeTermId === "t2" ? (profile.term2Color || "#9a7430") : (profile.term3Color || "#1f7a4d");
   const link = liveReportLink(profile.publicBaseUrl, row.learner.publicCode || "");
+  const domainHost = reportDomainHost(profile.publicBaseUrl, typeof window === "undefined" ? "" : window.location.origin);
   const qr = useQr(profile.showQr ? link : "");
   const logo = profile.logoData || "/logo.png";
   const closing = closingDate ?? profile.closingDate;
@@ -53,6 +55,7 @@ export function ReportSheet({
           <p className="mt-0.5 text-[10px] leading-snug sm:text-[11px]">VISION: {profile.vision}</p>
           <p className="text-[10px] leading-snug sm:text-[11px]">MISSION: {profile.mission}</p>
           <p className="mt-0.5 font-serif text-xs tracking-wide text-brass">MOTTO: {profile.motto}</p>
+          {domainHost ? <p className="mt-0.5 break-all text-[10px] font-semibold text-info">{domainHost}</p> : null}
           {profile.showSubjectTeacherInitials ? <p className="mt-0.5 text-[8px] font-semibold tracking-wide">SUBJECT TEACHER INITIALS: {subjects.map((subject) => extras?.initials[subject.id] ? `${subject.shortName}: ${extras.initials[subject.id]}` : "").filter(Boolean).join(" · ") || "NOT RECORDED"}</p> : null}
         </div>
         <SchoolLogo src={logo} className="size-12 sm:size-14" />
