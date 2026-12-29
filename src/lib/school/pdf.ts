@@ -3,7 +3,7 @@ import { fmt, formatReportMark } from "@/lib/school/model";
 import { remarkBody, reportFootnote } from "@/lib/school/extras";
 import { reportCardColors, reportLevelColorMap, reportMarkSegments, type ReportCardColors } from "@/lib/school/report-card-presentation";
 import { chunkMarklistRows } from "@/lib/school/marklist.ts";
-import { reportDomainHost } from "@/lib/school/report-domain";
+import { resolveReportLink } from "@/lib/school/report-link";
 
 type DrawInput = {
   profile: Profile;
@@ -232,12 +232,15 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   doc.setFontSize(8);
   doc.setTextColor(...brass);
   doc.text(`MOTTO: ${profile.motto}`, 148.5, 30.5, { align: "center" });
-  const domainHost = reportDomainHost(profile.publicBaseUrl, typeof window === "undefined" ? "" : window.location.origin);
-  if (domainHost) {
+  const headerLink = input.includePublicLink === false ? "" : (input.publicLink || resolveReportLink(profile.publicBaseUrl, row.learner.publicCode || "", typeof window === "undefined" ? "" : window.location.origin));
+  if (headerLink) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(7);
     doc.setTextColor(...info);
-    doc.text(domainHost, 148.5, 34, { align: "center" });
+    const headerLinkText = doc.splitTextToSize(headerLink, 170)[0] ?? headerLink;
+    doc.text(headerLinkText, 148.5, 34, { align: "center" });
+    const headerLinkWidth = Math.min(170, doc.getTextWidth(headerLinkText));
+    doc.link(148.5 - headerLinkWidth / 2, 30.5, headerLinkWidth, 5, { url: headerLink });
   }
 
   doc.setDrawColor(...info);
@@ -266,14 +269,6 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   doc.setFont("helvetica", "italic");
   doc.setFontSize(7);
   doc.text(profile.catNote, 34, 76);
-  if (includePublicLink && input.publicLink) {
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(5.5);
-    doc.setTextColor(...info);
-    const publicLink = doc.splitTextToSize(input.publicLink, 150)[0] ?? input.publicLink;
-    doc.text(publicLink, 34, 79.5);
-    doc.link(34, 75.5, 150, 5, { url: input.publicLink });
-  }
 
   if (profile.showChart) drawChart(doc, subjects, exams, row, 188, 63, 96, 23);
   drawDownloadedPathway(doc, input, navy, brass);

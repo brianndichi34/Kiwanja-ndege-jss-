@@ -1,5 +1,6 @@
 import type { RoleAccessPolicy } from "@/lib/school/role-access";
 import type { PathwayEstimate } from "./pathway-estimates";
+import { resolveReportLink } from "./report-link.ts";
 
 export type Role = "super_admin" | "admin" | "teacher" | "parent" | "student";
 
@@ -346,18 +347,9 @@ export function periodMarks(marks: Mark[], yearId: string, termId: string) {
 }
 
 export function reportLink(base: string, code: string, origin = "") {
-  const rawBase = base.trim() || origin.trim();
-  const safeCode = encodeURIComponent(code.trim().toLowerCase());
-  try {
-    const parsed = new URL(rawBase || origin);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("Unsupported report link protocol");
-    // Public reports are served by the root route. Ignore an accidentally saved
-    // /portal path so copied links cannot send families into the authenticated app.
-    return `${parsed.origin}/?c=${safeCode}`;
-  } catch {
-    const root = rawBase.replace(/\/$/, "");
-    return `${root}/?c=${safeCode}`;
-  }
+  // The saved value is the selected report-card LINK (see report-link.ts);
+  // legacy saved domains still resolve to the public learner link.
+  return resolveReportLink(base, code, origin);
 }
 
 export function calendarFor(calendars: TermDate[], yearId: string, termId: string) {
