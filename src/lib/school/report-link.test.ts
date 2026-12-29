@@ -41,7 +41,7 @@ test("selection is derived from the persisted value, including legacy domains", 
   assert.equal(reportLinkSelection("https://school.example.co.ke/report?c={code}"), "custom");
 });
 
-test("chosen link is saved and resolved exactly for header, PDF, QR and copy", () => {
+test("chosen link is saved and resolved exactly for report card, PDF, QR and copy", () => {
   const origin = "https://kiwanja.briantech.eu.cc";
   assert.equal(reportLink(reportLinkValue("public-main"), "ABC123", origin), "https://kiwanja.briantech.eu.cc/?c=abc123");
   assert.equal(reportLink(reportLinkValue("public-alternative"), "ABC123", origin), "https://kiwanjandege.vercel.app/?c=abc123");
@@ -93,7 +93,15 @@ test("settings framing is report-card link and selecting it opens the panel", ()
   assert.match(settings, /event\.target\.checked \? openLinkPanel\(\)/);
   assert.doesNotMatch(settings, /Domain to appear on report card|Select domain|Custom domain/);
   const sheet = readFileSync(new URL("../../components/school/report-sheet.tsx", import.meta.url), "utf8");
-  assert.match(sheet, /<a href=\{link\}>\{link\}<\/a>/);
+  // Initial normal position: under the CAT note in the learner details beside
+  // the QR code — not in the header under the motto, and only once.
+  assert.equal(sheet.match(/<a href=\{link\}>\{link\}<\/a>/g)?.length, 1);
+  assert.ok(sheet.indexOf("{profile.catNote}") < sheet.indexOf("<a href={link}>{link}</a>"));
+  assert.doesNotMatch(sheet.slice(0, sheet.indexOf("</header>")), /<a href=\{link\}>/);
   const pdf = readFileSync(new URL("./pdf.ts", import.meta.url), "utf8");
   assert.match(pdf, /resolveReportLink\(profile\.publicBaseUrl, row\.learner\.publicCode/);
+  // Initial normal PDF position: under the CAT note at x=34, y=79.5.
+  assert.match(pdf, /doc\.text\(reportLinkText, 34, 79\.5\)/);
+  assert.match(pdf, /doc\.link\(34, 75\.5, 150, 5, \{ url: reportLink \}\)/);
+  assert.doesNotMatch(pdf, /headerLink/);
 });

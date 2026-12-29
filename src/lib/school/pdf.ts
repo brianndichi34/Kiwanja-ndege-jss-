@@ -232,16 +232,6 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   doc.setFontSize(8);
   doc.setTextColor(...brass);
   doc.text(`MOTTO: ${profile.motto}`, 148.5, 30.5, { align: "center" });
-  const headerLink = input.includePublicLink === false ? "" : (input.publicLink || resolveReportLink(profile.publicBaseUrl, row.learner.publicCode || "", typeof window === "undefined" ? "" : window.location.origin));
-  if (headerLink) {
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(7);
-    doc.setTextColor(...info);
-    const headerLinkText = doc.splitTextToSize(headerLink, 170)[0] ?? headerLink;
-    doc.text(headerLinkText, 148.5, 34, { align: "center" });
-    const headerLinkWidth = Math.min(170, doc.getTextWidth(headerLinkText));
-    doc.link(148.5 - headerLinkWidth / 2, 30.5, headerLinkWidth, 5, { url: headerLink });
-  }
 
   doc.setDrawColor(...info);
   doc.setFillColor(255, 252, 247);
@@ -269,6 +259,15 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   doc.setFont("helvetica", "italic");
   doc.setFontSize(7);
   doc.text(profile.catNote, 34, 76);
+  const reportLink = includePublicLink ? (input.publicLink || resolveReportLink(profile.publicBaseUrl, row.learner.publicCode || "", typeof window === "undefined" ? "" : window.location.origin)) : "";
+  if (reportLink) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(5.5);
+    doc.setTextColor(...info);
+    const reportLinkText = doc.splitTextToSize(reportLink, 150)[0] ?? reportLink;
+    doc.text(reportLinkText, 34, 79.5);
+    doc.link(34, 75.5, 150, 5, { url: reportLink });
+  }
 
   if (profile.showChart) drawChart(doc, subjects, exams, row, 188, 63, 96, 23);
   drawDownloadedPathway(doc, input, navy, brass);
