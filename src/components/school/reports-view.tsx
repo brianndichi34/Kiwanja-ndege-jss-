@@ -200,7 +200,7 @@ export function ReportsView({ ws, flash, refresh }: Gate) {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-serif text-3xl text-navy">Report cards</h1>
-          <p className="text-sm text-muted">Print the year and term you choose. Downloaded cards can include each learner&apos;s public report link for easy sharing.</p>
+          <p className="text-sm text-muted">Print the year and term you choose. Downloaded cards can include the selected report card link for easy sharing.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {canDownload ? <button className={btnGhost} type="button" disabled={!current} onClick={async () => {
@@ -219,7 +219,7 @@ export function ReportsView({ ws, flash, refresh }: Gate) {
           <option value="landscape">Landscape</option>
         </select>
         <span className="text-xs text-muted">Applies to downloaded report-card PDFs.</span>
-        <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={includePublicLink} onChange={(event) => setIncludePublicLink(event.target.checked)} />Include public report link</label>
+        <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={includePublicLink} onChange={(event) => setIncludePublicLink(event.target.checked)} />Include selected report card link</label>
         <button className={btnClass + " px-3 py-1.5 text-sm"} type="button" disabled={!downloadSettingsLoaded} onClick={() => {
           try {
             window.localStorage.setItem(REPORT_DOWNLOAD_SETTINGS_KEY, JSON.stringify({ includePublicLink }));
