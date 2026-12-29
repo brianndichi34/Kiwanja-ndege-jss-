@@ -53,7 +53,6 @@ export function ReportSheet({
           <p className="mt-0.5 text-[10px] leading-snug sm:text-[11px]">VISION: {profile.vision}</p>
           <p className="text-[10px] leading-snug sm:text-[11px]">MISSION: {profile.mission}</p>
           <p className="mt-0.5 font-serif text-xs tracking-wide text-brass">MOTTO: {profile.motto}</p>
-          {link ? <p className="mt-0.5 break-all text-[10px] font-semibold text-info"><a href={link}>{link}</a></p> : null}
           {profile.showSubjectTeacherInitials ? <p className="mt-0.5 text-[8px] font-semibold tracking-wide">SUBJECT TEACHER INITIALS: {subjects.map((subject) => extras?.initials[subject.id] ? `${subject.shortName}: ${extras.initials[subject.id]}` : "").filter(Boolean).join(" · ") || "NOT RECORDED"}</p> : null}
         </div>
         <SchoolLogo src={logo} className="size-12 sm:size-14" />
@@ -77,6 +76,7 @@ export function ReportSheet({
               <p className="mt-1 text-xs">CLOSING DATE: {closing || "—"}</p>
               <p className="text-xs">OPENING DATE: {opening || "—"}</p>
               <p className="mt-1 text-xs italic text-muted">{profile.catNote}</p>
+              {profile.showQr && link ? <p className="mt-1 max-w-full break-all text-[10px] leading-tight text-info"><a href={link}>{link}</a></p> : null}
             </div>
           </div>
           {profile.showChart ? <MiniChart subjects={subjects} exams={exams} row={row} /> : null}
