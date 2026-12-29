@@ -3,6 +3,7 @@ import { fmt, formatReportMark } from "@/lib/school/model";
 import { remarkBody, reportFootnote } from "@/lib/school/extras";
 import { reportCardColors, reportLevelColorMap, reportMarkSegments, type ReportCardColors } from "@/lib/school/report-card-presentation";
 import { chunkMarklistRows } from "@/lib/school/marklist.ts";
+import { reportDomainHost } from "@/lib/school/report-domain";
 
 type DrawInput = {
   profile: Profile;
@@ -231,6 +232,13 @@ function drawReport(doc: import("jspdf").jsPDF, input: DrawInput) {
   doc.setFontSize(8);
   doc.setTextColor(...brass);
   doc.text(`MOTTO: ${profile.motto}`, 148.5, 30.5, { align: "center" });
+  const domainHost = reportDomainHost(profile.publicBaseUrl, typeof window === "undefined" ? "" : window.location.origin);
+  if (domainHost) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7);
+    doc.setTextColor(...info);
+    doc.text(domainHost, 148.5, 34, { align: "center" });
+  }
 
   doc.setDrawColor(...info);
   doc.setFillColor(255, 252, 247);
